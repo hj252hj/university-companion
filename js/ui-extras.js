@@ -97,7 +97,7 @@ window.UC = window.UC || {};
               byCard[id].map(function (h) { return '<div class="excerpt">' + U.esc(h.sentence) + '</div>'; }).join('') +
               '<p><b>风险点：</b>' + U.esc(card.risk) + '</p><div class="questions"><b>需确认问题：</b><ol>' + card.questions.map(function (q) { return '<li>' + U.esc(q) + '</li>'; }).join('') + '</ol></div>' +
               '<p class="muted"><b>可查法源：</b>' + card.legal.map(function (l) { return U.esc(l.t) + (l.s ? ' <button class="btn btn-sm btn-ghost" data-source="' + l.s + '" style="padding:0 6px">查</button>' : ''); }).join('；') + '</p>' +
-              '<p class="muted"><b>改法建议：</b>' + U.esc(card.suggestion) + '</p><p class="muted">⚠ 本卡为风险自查提示，<b>不构成法律意见</b>。</p></div>';
+              '<p class="muted"><b>改法建议：</b>' + U.esc(card.suggestion) + '</p><p class="muted">提示：本卡为风险自查，<b>不构成法律意见</b>。</p></div>';
           }).join('') +
           (top.length ? '<h2 style="font-size:14px">相关案例（本地预筛 Top ' + top.length + '）</h2>' + top.map(caseHtml).join('') : '');
         U.bindSource(out);

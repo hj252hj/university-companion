@@ -9,13 +9,13 @@
   --ink-faint:#566779;
   --line:#c8d1c2;
   --line-soft:#dde3d6;
-  --seal:#b5342a;
+  --seal:#a32e24;
   --seal-tint:#fbeae7;
-  --ok:#2e7d4f;
+  --ok:#256b43;
   --ok-tint:#e6f2ea;
-  --warn:#a9761f;
+  --warn:#8a5c14;
   --warn-tint:#f7eeda;
-  --national:#2456a6;
+  --national:#1c4487;
   --national-tint:#e7eef8;
   --sans:system-ui,-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
   --song:"SimSun","Songti SC","Noto Serif CJK SC",serif;
@@ -28,8 +28,10 @@ html,body{height:100%}
 body{
   margin:0;font-family:var(--sans);color:var(--ink);font-size:15px;line-height:1.6;
   background-color:var(--paper);
-  background-image:linear-gradient(var(--grid) 1px,transparent 1px);
-  background-size:100% 28px;
+  background-image:
+    linear-gradient(var(--grid) 1px,transparent 1px),
+    linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+  background-size:24px 24px;
   caret-color:var(--seal);
 }
 ::selection{background:var(--ink);color:var(--paper)}
@@ -67,7 +69,7 @@ a{color:var(--national);text-underline-offset:3px}
 .main{grid-area:main;overflow-y:auto;min-height:0;padding:22px 26px 30px;scroll-behavior:smooth}
 .view{max-width:1060px;margin:0 auto}
 .view[hidden]{display:none}
-.view-head{margin-bottom:18px}
+.view-head{margin-bottom:12px}
 .view-head h1{font-size:23px;margin:0 0 4px;font-family:var(--song);letter-spacing:.03em}
 .view-head p{margin:0;color:var(--ink-soft);font-size:13.5px;max-width:70ch}
 
@@ -83,7 +85,7 @@ a{color:var(--national);text-underline-offset:3px}
 
 /* 台账数字带 */
 .ledger{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border:1.5px solid var(--ink);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
-.ledger-cell{padding:14px 18px;border-right:1px solid var(--line-soft);position:relative}
+.ledger-cell{padding:11px 16px;border-right:1px solid var(--line-soft);position:relative}
 .ledger-cell:last-child{border-right:0}
 .ledger-cell .num{font-family:var(--mono);font-size:34px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--ink)}
 .ledger-cell .num small{font-size:14px;font-weight:500;color:var(--ink-soft);margin-left:3px}
@@ -94,10 +96,10 @@ a{color:var(--national);text-underline-offset:3px}
 .ledger-cell.good .num{color:var(--ok)}
 
 /* 卡片与面板 */
-.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 16px;margin-bottom:12px}
 .panel>h2{font-size:16px;margin:0 0 10px;font-family:var(--song);letter-spacing:.02em}
 .panel>h2 .count{font-family:var(--mono);font-size:12px;color:var(--ink-faint);margin-left:6px}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cols-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 .muted{color:var(--ink-faint);font-size:12.5px}
 .empty{padding:22px;text-align:center;color:var(--ink-faint);border:1px dashed var(--line);border-radius:var(--r);background:var(--paper);font-size:13.5px}
@@ -164,7 +166,7 @@ input[type=range]{width:100%;accent-color:var(--national)}
 .checkline{display:flex;align-items:center;gap:8px;font-size:13.5px;margin:5px 0}
 
 /* 提示条 */
-.banner{border-radius:var(--r);padding:10px 14px;font-size:13.5px;margin-bottom:14px;border:1px solid}
+.banner{border-radius:var(--r);padding:7px 12px;font-size:13px;margin-bottom:9px;border:1px solid}
 .banner-info{background:var(--national-tint);border-color:var(--national);color:var(--ink)}
 .banner-warn{background:var(--warn-tint);border-color:var(--warn);color:#6d4c12}
 .banner-error{background:var(--seal-tint);border-color:var(--seal);color:var(--seal)}
@@ -182,7 +184,7 @@ input[type=range]{width:100%;accent-color:var(--national)}
 .budget-bar.over i{background:var(--seal)}
 
 /* 任务 */
-.task{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--card);margin-bottom:8px}
+.task{display:flex;align-items:flex-start;gap:10px;padding:7px 10px;border:1px solid var(--line-soft);border-radius:var(--r);background:var(--card);margin-bottom:6px}
 .task.done{opacity:.6}
 .task.done .task-title{text-decoration:line-through}
 .task-title{font-weight:600;font-size:14px}

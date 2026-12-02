@@ -34,7 +34,7 @@ UC.views.schedule = {
         var html = U.banner('ok', '解析来源：' + U.esc(label)) +
           (errors.length ? U.banner('error', '<b>' + errors.length + ' 行校验失败</b>：<br>' + errors.map(function (e) { return U.esc(e.line) + ' → ' + U.esc(e.reason); }).join('<br>') + '<br>请修正后重parse，或用下方手动录入。') : '') +
           (unparsed.length ? U.banner('warn', unparsed.length + ' 行无法识别（表头/框线等），已跳过。') : '') +
-          (items.length ? '<table class="ledger-table"><tr><th>星期</th><th>节次</th><th>周次</th><th>课程</th><th>地点</th></tr>' + items.map(function (it) { return '<tr><td>' + E.dayName(it.day) + '</td><td class="n">' + it.p1 + '–' + it.p2 + '</td><td class="n">' + it.w1 + '–' + it.w2 + (it.weekWarn ? ' ⚠默认' : '') + '</td><td>' + U.esc(it.title) + '</td><td>' + U.esc(it.location || '—') + '</td></tr>'; }).join('') + '</table><div class="btn-row"><button class="btn btn-ink" id="tt-ok">确认写入 ' + items.length + ' 门课</button><button class="btn btn-ghost" id="tt-no">放弃</button></div>' : U.empty('没有可写入的课程。解析失败请用手动录入。'));
+          (items.length ? '<table class="ledger-table"><tr><th>星期</th><th>节次</th><th>周次</th><th>课程</th><th>地点</th></tr>' + items.map(function (it) { return '<tr><td>' + E.dayName(it.day) + '</td><td class="n">' + it.p1 + '–' + it.p2 + '</td><td class="n">' + it.w1 + '–' + it.w2 + (it.weekWarn ? '（默认·待确认）' : '') + '</td><td>' + U.esc(it.title) + '</td><td>' + U.esc(it.location || '—') + '</td></tr>'; }).join('') + '</table><div class="btn-row"><button class="btn btn-ink" id="tt-ok">确认写入 ' + items.length + ' 门课</button><button class="btn btn-ghost" id="tt-no">放弃</button></div>' : U.empty('没有可写入的课程。解析失败请用手动录入。'));
         prev.innerHTML = html;
         var ok = prev.querySelector('#tt-ok'); if (ok) ok.onclick = function () {
           S.mutate(function (st) { items.forEach(function (it) { S.addEvent({ type: 'course', title: it.title, day: it.day, p1: it.p1, p2: it.p2, w1: it.w1, w2: it.w2, location: it.location }); }); });
@@ -74,7 +74,7 @@ UC.views.schedule = {
       for (var d = 1; d <= 7; d++) {
         var occ = courses.filter(function (c) { return c.day === d && c.p1 <= per && per <= c.p2; });
         var cls = occ.length > 1 ? 'tt-conflict' : (occ.length === 1 ? 'tt-course' : '');
-        gh += '<div class="tt-cell ' + cls + '" title="' + U.esc(occ.map(function (o) { return o.title; }).join(' / ')) + '">' + (occ.length ? U.esc(occ[0].title.slice(0, 6)) + (occ.length > 1 ? ' ⚠' : '') : '') + '</div>';
+        gh += '<div class="tt-cell ' + cls + '" title="' + U.esc(occ.map(function (o) { return o.title; }).join(' / ')) + '">' + (occ.length ? U.esc(occ[0].title.slice(0, 6)) + (occ.length > 1 ? '·冲突' : '') : '') + '</div>';
       }
     }
     grid.innerHTML = gh + '</div>';
