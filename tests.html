@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大学陪伴 · 自测</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body style="padding:24px">
+<div class="view" style="max-width:900px;margin:0 auto">
+  <div class="view-head"><h1>自测套件</h1><p>5 组脏输入 + 引擎确定性 + 持久化。全部本地运行，不依赖联网。</p></div>
+  <div class="panel"><div class="btn-row"><button class="btn btn-ink" id="run">重新运行</button><span id="sum" class="muted"></span></div><div id="out" style="margin-top:12px"></div></div>
+  <p class="muted"><a href="index.html">← 返回应用</a></p>
+</div>
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/parse.js"></script>
+<script src="js/ics.js"></script>
+<script src="js/tests.js"></script>
+<script>
+function render(){
+  var R=UC.tests.run(),pass=R.filter(function(x){return x.pass;}).length;
+  document.getElementById('sum').textContent=pass+' / '+R.length+' 通过';
+  document.getElementById('out').innerHTML='<table class="ledger-table"><tr><th>结果</th><th>用例</th><th>详情</th></tr>'+R.map(function(x){return '<tr><td>'+(x.pass?'<span class="light light-green"></span>PASS':'<span class="light light-red"></span>FAIL')+'</td><td>'+x.name+'</td><td class="muted">'+x.detail+'</td></tr>';}).join('')+'</table>';
+}
+document.getElementById('run').onclick=render;render();
+</script>
+</body>
+</html>

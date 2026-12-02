@@ -1,0 +1,12 @@
+{
+  "name": "university-companion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "大学陪伴——校规适配的大学事务操作系统。静态网页应用，全部计算本地完成，档案存浏览器 localStorage。",
+  "author": "黄杰（安徽师范大学 电子信息工程）",
+  "license": "MIT",
+  "scripts": {
+    "start": "npx --yes serve -l 8080 .",
+    "test": "node tests/run-tests.js"
+  }
+}

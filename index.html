@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大学陪伴 · 校规适配的大学事务操作系统</title>
+<meta name="description" content="把你学校的规则和你的现实日程，变成今天能执行、算得清、查得到出处的大学行动清单。全部计算本地完成，档案只存浏览器。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23b5342a'/%3E%3Ctext x='16' y='22' font-size='16' text-anchor='middle' fill='%23fff' font-family='serif'%3E伴%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip-link" href="#main">跳到主要内容</a>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-seal" viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" rx="7" fill="none" stroke="currentColor" stroke-width="2.5"/><text x="20" y="27" text-anchor="middle" font-size="19" fill="currentColor" font-family="SimSun,serif">伴</text></svg>
+      <div class="brand-text">
+        <strong>大学陪伴</strong>
+        <span class="slogan">不只是回答问题，更陪你走完大学四年</span>
+      </div>
+    </div>
+    <div id="profile-strip" class="profile-strip" aria-label="档案状态栏"></div>
+  </header>
+
+  <nav class="rail" id="rail" aria-label="模块导航"></nav>
+
+  <main id="main" class="main" tabindex="-1">
+    <section class="view" id="view-console" data-view="console" aria-label="控制台"></section>
+    <section class="view" id="view-rules" data-view="rules" aria-label="校规差异识别器" hidden></section>
+    <section class="view" id="view-schedule" data-view="schedule" aria-label="课表引擎与冲突预警" hidden></section>
+    <section class="view" id="view-budget" data-view="budget" aria-label="时间预算与超载检测" hidden></section>
+    <section class="view" id="view-calc" data-view="calc" aria-label="可解释计算器" hidden></section>
+    <section class="view" id="view-tasks" data-view="tasks" aria-label="任务闭环" hidden></section>
+    <section class="view" id="view-scholarship" data-view="scholarship" aria-label="奖学金申请自查" hidden></section>
+    <section class="view" id="view-decision" data-view="decision" aria-label="决策表" hidden></section>
+    <section class="view" id="view-rental" data-view="rental" aria-label="租房协议风险" hidden></section>
+    <section class="view" id="view-exam" data-view="exam" aria-label="考试周作战室" hidden></section>
+    <section class="view" id="view-radar" data-view="radar" aria-label="机会雷达" hidden></section>
+    <section class="view" id="view-settings" data-view="settings" aria-label="设置与数据" hidden></section>
+  </main>
+
+  <footer class="dock">
+    <div id="chat-log" class="chat-log" hidden aria-live="polite"></div>
+    <form id="chat-form" class="chat-form" autocomplete="off">
+      <label class="sr-only" for="chat-input">辅助问答</label>
+      <input id="chat-input" type="text" placeholder="问一句：最近死线？学分缺口？本周可用时间？（数字均来自本地计算）">
+      <button type="submit" class="btn btn-ink">发送</button>
+    </form>
+    <p class="hotline">心理援助热线 <a href="tel:12356">12356</a>（全国统一）· 本应用不做心理诊断，需要时请直接拨打</p>
+  </footer>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+<script src="js/data.js"></script>
+<script src="js/store.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/parse.js"></script>
+<script src="js/model.js"></script>
+<script src="js/ics.js"></script>
+<script src="js/ui-core.js"></script>
+<script src="js/ui-console.js"></script>
+<script src="js/ui-rules.js"></script>
+<script src="js/ui-schedule.js"></script>
+<script src="js/ui-budget.js"></script>
+<script src="js/ui-calc.js"></script>
+<script src="js/ui-tasks.js"></script>
+<script src="js/ui-extras.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

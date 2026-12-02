@@ -1,0 +1,61 @@
+/* 大学陪伴 · 控制台（首屏学生台账） */
+window.UC = window.UC || {};
+UC.views.console = {
+  name: '控制台', group: '总览', pri: '', render: function (root) {
+    var S = UC.store, E = UC.engine, U = UC.ui, p = S.state.profile;
+    if (!p) {
+      root.innerHTML = U.head('大学陪伴', '校规适配的大学事务操作系统——把你学校的规则和你的现实日程，变成今天能执行、算得清、查得到出处的大学行动清单。') +
+        U.banner('info', '全部计算在本地代码完成，档案/课表/任务只存浏览器 localStorage。模型仅辅助理解文本，可在设置中启用阿里云百炼。') +
+        '<div class="panel" style="text-align:center;padding:34px"><h2>开始使用</h2><p class="muted">评委可直接载入体验档案（大三·电子信息·目标考研，含课表/任务/本校规则示例/培养方案片段，均为演示数据）。</p>' +
+        '<div class="btn-row" style="justify-content:center"><button class="btn btn-seal" id="c-demo">一键载入体验档案</button><button class="btn btn-ink" id="c-new">手动建档</button></div></div>' +
+        '<div class="panel"><h2>三条边界</h2><ul class="muted" style="margin:0;padding-left:20px"><li>不承诺知道所有学校规定；只承诺有校规后不乱猜，并指出缺什么。</li><li>不做法律 / 升学 / 心理诊断。</li><li>首版不爬取、不建大库，档案只存本地。</li></ul></div>';
+      root.querySelector('#c-demo').onclick = function () { S.loadDemo(); U.toast('体验档案已载入', 'ok'); };
+      root.querySelector('#c-new').onclick = U.profileModal;
+      return;
+    }
+    var b = E.budget(), dl = E.nearestDeadline(), cp = E.creditProgress(p), week = E.currentWeek(p), wr = E.weeksRemaining(p);
+    var conf = E.conflicts(week), pending = S.state.rules.filter(function (r) { return r.status === 'pending' || r.status === 'conflict'; });
+    var utilPct = b ? Math.min(100, Math.round(b.util * 100)) : 0;
+    var ledger = '<div class="ledger">' +
+      cell(wr == null ? '—' : wr, '周', '本学期剩余周数', '第 ' + (week || '—') + ' / ' + (p.semesterWeeks || 18) + ' 周', '') +
+      cell(b ? b.available.toFixed(1) : '—', 'h', '每周可用小时', b ? '计划 ' + b.planned.toFixed(1) + 'h · ' + b.state : '未设目标', b && b.state === '超载' ? 'alarm' : (b && b.state === '接近上限' ? 'warn' : 'good')) +
+      cell(dl ? E.countdownText(dl) : '无', '', '最近死线', dl ? U.esc(dl.title) + ' · ' + dl.date : '近期无截止', dl && dl.days <= 3 ? 'alarm' : '') +
+      cell(cp ? cp.totalGap : '—', '分', '当前学分缺口', cp ? '已修 ' + cp.totalEarned + ' / ' + cp.totalRequired : '未录培养方案', cp && cp.totalGap > 0 ? 'warn' : 'good') +
+      '</div>';
+    function cell(num, unit, lbl, sub, cls) { return '<div class="ledger-cell ' + cls + '"><div class="num">' + num + '<small>' + unit + '</small></div><div class="lbl">' + lbl + '</div><div class="sub">' + sub + '</div></div>'; }
+
+    var today = new Date(), wd = today.getDay() === 0 ? 7 : today.getDay();
+    var todayCourses = S.state.events.filter(function (e) { return E.courseActive(e, week) && e.day === wd; }).sort(function (a, c) { return a.p1 - c.p1; });
+    var brief = '<div class="panel"><h2>今日简报 · ' + S.todayStr() + ' ' + E.dayName(wd) + '</h2>' +
+      (todayCourses.length ? '<table class="ledger-table"><tr><th>节次</th><th>课程</th><th>地点</th></tr>' + todayCourses.map(function (c) { return '<tr><td class="n">' + c.p1 + '–' + c.p2 + '</td><td>' + U.esc(c.title) + '</td><td>' + U.esc(c.location || '—') + '</td></tr>'; }).join('') + '</table>' : '<p class="muted">今天没有课（按当前周次）。</p>') +
+      (conf.length ? U.banner('error', '<b>' + conf.length + ' 处时间冲突</b>，去「课表与冲突」处理。') : '') +
+      (b && b.state === '超载' ? U.banner('error', '<b>时间超载</b>：计划 ' + b.planned.toFixed(1) + 'h &gt; 可用 ' + b.available.toFixed(1) + 'h。任务生成已暂停，请先在「时间预算」选择调整方案。') : '') +
+      (pending.length ? U.banner('warn', pending.length + ' 条规则待确认/冲突，去「校规识别器」补齐出处。') : '') +
+      (dl ? '<p class="muted">最近死线：<b>' + U.esc(dl.title) + '</b>（' + dl.date + (dl.time ? ' ' + dl.time : '') + '），剩 ' + E.countdownText(dl) + '。</p>' : '') +
+      '</div>';
+
+    var todos = S.state.tasks.filter(function (t) { return t.status !== 'done'; }).sort(function (a, c) {
+      var ka = a.kind === 'must' ? 0 : 1, kc = c.kind === 'must' ? 0 : 1;
+      if (a.due && c.due) return a.due < c.due ? -1 : 1; if (a.due) return -1; if (c.due) return 1; return ka - kc;
+    }).slice(0, 3);
+    var three = '<div class="panel"><h2>本周只做三件事</h2>' + (todos.length ? todos.map(function (t) {
+      return '<div class="task kind-' + t.kind + '"><div><div class="task-title">' + U.esc(t.title) + '</div><div class="task-meta"><span>' + (t.due ? '截止 ' + t.due : '截止未提供') + '</span><span>预计 ' + t.estHours + 'h</span>' + (t.ruleId ? '<span>绑定规则</span>' : '') + '</div></div><div class="task-actions"><button class="btn btn-sm" data-done="' + t.id + '">完成</button></div></div>';
+    }).join('') : U.empty('暂无待办。去「任务闭环」生成本学期清单。')) + '</div>';
+
+    var done = S.state.tasks.filter(function (t) { return t.status === 'done'; }).length, total = S.state.tasks.length;
+    var pct = total ? Math.round(done / total * 100) : 0;
+    var progress = '<div class="panel"><h2>任务完成率 <span class="count">' + done + ' / ' + total + '</span></h2><div class="progress"><i style="width:' + pct + '%"></i></div><p class="muted" style="margin:6px 0 0">' + pct + '% 完成 · 延期 ' + S.state.tasks.filter(function (t) { return t.status === 'deferred'; }).length + ' 项</p>' +
+      '<div class="btn-row"><button class="btn btn-sm" id="c-tasks">任务闭环</button><button class="btn btn-sm" id="c-rules">校规识别器</button><button class="btn btn-sm" id="c-schedule">课表与冲突</button><button class="btn btn-sm" id="c-budget">时间预算</button></div></div>';
+
+    root.innerHTML = U.head('学生控制台', '记得住 · 算得清 · 管得动。每个数字都由本地代码算出，每条结论可回链原文。') +
+      (p.demo ? U.banner('warn', '当前为<b>演示数据</b>（演示大学·大三·电子信息·考研）。可在设置中一键清空，换成你的真实档案。') : '') +
+      ledger + '<div class="cols" style="margin-top:16px">' + brief + three + '</div>' + progress;
+
+    root.querySelectorAll('[data-done]').forEach(function (btn) {
+      btn.onclick = function () { S.mutate(function (st) { var t = st.tasks.find(function (x) { return x.id === btn.getAttribute('data-done'); }); if (t) { t.status = 'done'; t.completedAt = S.todayStr(); } }); U.toast('已完成', 'ok'); };
+    });
+    [['c-tasks', 'tasks'], ['c-rules', 'rules'], ['c-schedule', 'schedule'], ['c-budget', 'budget']].forEach(function (pair) {
+      var e = root.querySelector('#' + pair[0]); if (e) e.onclick = function () { U.switchView(pair[1]); };
+    });
+  }
+};
