@@ -55,10 +55,22 @@ UC.store = (function () {
     if (p) {
       if (p.semesterStart === '') p.semesterStart = null;
       ['sleepHours', 'lifeHours', 'semesterWeeks', 'grade', 'scholarshipLine', 'baoyanLine'].forEach(function (k) { clampNum(p, k, k); });
+      /* 内部结构守卫：数组/对象损坏时重置为空结构并记录，不整档清空 */
+      ['targets', 'fixedTasks', 'gpaCourses'].forEach(function (k) {
+        if (p[k] != null && !Array.isArray(p[k])) { p[k] = []; notes.push('profile.' + k + ' 非数组，已重置为空数组'); }
+      });
+      ['creditsRequired', 'creditsEarned'].forEach(function (k) {
+        if (p[k] != null && (typeof p[k] !== 'object' || Array.isArray(p[k]))) { p[k] = {}; notes.push('profile.' + k + ' 非对象，已重置为空对象'); }
+      });
+      if (p.comprehensive != null && (typeof p.comprehensive !== 'object' || Array.isArray(p.comprehensive))) {
+        p.comprehensive = { pasted: false, weights: null, scores: null }; notes.push('profile.comprehensive 非对象，已重置');
+      }
       (Array.isArray(p.targets) ? p.targets : []).forEach(function (t) { clampNum(t, 'hoursPerWeek', 'hoursPerWeek'); });
       (Array.isArray(p.fixedTasks) ? p.fixedTasks : []).forEach(function (t) { clampNum(t, 'hoursPerWeek', 'hoursPerWeek'); });
       (Array.isArray(p.gpaCourses) ? p.gpaCourses : []).forEach(function (c) { clampNum(c, 'credit', 'credit'); clampNum(c, 'score', 'score'); });
       if (p.comprehensive) {
+        if (p.comprehensive.weights != null && (typeof p.comprehensive.weights !== 'object' || Array.isArray(p.comprehensive.weights))) { p.comprehensive.weights = null; p.comprehensive.pasted = false; notes.push('comprehensive.weights 非对象，已重置'); }
+        if (p.comprehensive.scores != null && (typeof p.comprehensive.scores !== 'object' || Array.isArray(p.comprehensive.scores))) { p.comprehensive.scores = {}; notes.push('comprehensive.scores 非对象，已重置为空对象'); }
         if (p.comprehensive.weights) Object.keys(p.comprehensive.weights).forEach(function (k) { clampNum(p.comprehensive.weights, k, 'comprehensive'); });
         if (p.comprehensive.scores) Object.keys(p.comprehensive.scores).forEach(function (k) { clampNum(p.comprehensive.scores, k, 'comprehensive'); });
       }

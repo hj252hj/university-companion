@@ -315,6 +315,30 @@ UC.tests = (function () {
       S.clearAll(); S.loadDemo();
       return { pass: /未设学期开始/.test(a), detail: a.slice(0, 20) };
     });
+
+    /* ===== 最终验证回归 ===== */
+    t('回归·normalizeState 内部数组/对象损坏自动修复不白屏', function () {
+      S.clearAll();
+      S.mutate(function (st) {
+        st.profile = {
+          semesterStart: null, semesterWeeks: 18, sleepHours: 24, lifeHours: 10,
+          targets: 'x', fixedTasks: 'bad', gpaCourses: {},
+          creditsRequired: 'x', creditsEarned: [],
+          comprehensive: { pasted: true, weights: 'bad', scores: 'bad' }
+        };
+      });
+      var raw = JSON.parse(localStorage.getItem(S.KEY));
+      localStorage.setItem(S.KEY, JSON.stringify(raw));
+      var res = S.load();
+      var q = res.state.profile;
+      var ok = Array.isArray(q.targets) && Array.isArray(q.fixedTasks) && Array.isArray(q.gpaCourses) &&
+        typeof q.creditsRequired === 'object' && !Array.isArray(q.creditsRequired) &&
+        typeof q.creditsEarned === 'object' && !Array.isArray(q.creditsEarned) &&
+        q.comprehensive && q.comprehensive.weights === null && q.comprehensive.pasted === false &&
+        typeof q.comprehensive.scores === 'object' && /非数组|非对象/.test(res.error || '');
+      S.clearAll(); S.loadDemo();
+      return { pass: ok, detail: (res.error || '无提示').slice(0, 60) };
+    });
     return R;
   }
 

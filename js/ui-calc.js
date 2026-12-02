@@ -64,8 +64,16 @@ UC.views.calc = {
     }
     renderCourses(); updateGpa();
     root.querySelector('#gp-scale').onchange = function () { S.mutate(function () { p.gpaScale = scale = root.querySelector('#gp-scale').value; }); updateGpa(); };
-    root.querySelector('#gp-sch').onchange = function () { S.mutate(function () { p.scholarshipLine = +root.querySelector('#gp-sch').value; }); updateGpa(); };
-    root.querySelector('#gp-by').onchange = function () { S.mutate(function () { p.baoyanLine = +root.querySelector('#gp-by').value; }); updateGpa(); };
+    root.querySelector('#gp-sch').onchange = function () {
+      var input = root.querySelector('#gp-sch'), old = p.scholarshipLine;
+      if (!S.inRange('scholarshipLine', +input.value)) { input.value = old; U.toast('奖学金线须 0–5，已恢复原值', 'err'); return; }
+      S.mutate(function () { p.scholarshipLine = +input.value; }); updateGpa();
+    };
+    root.querySelector('#gp-by').onchange = function () {
+      var input = root.querySelector('#gp-by'), old = p.baoyanLine;
+      if (!S.inRange('baoyanLine', +input.value)) { input.value = old; U.toast('保研线须 0–5，已恢复原值', 'err'); return; }
+      S.mutate(function () { p.baoyanLine = +input.value; }); updateGpa();
+    };
     root.querySelector('#gc-add').onclick = function () {
       var n = root.querySelector('#gc-name').value.trim(); if (!n) { U.toast('缺课程名', 'err'); return; }
       var cr = +root.querySelector('#gc-credit').value, sc = +root.querySelector('#gc-score').value;
@@ -104,7 +112,13 @@ UC.views.calc = {
           comp.parts.map(function (pt) { return '<tr><td>' + U.esc(pt.name) + '</td><td class="n">' + pt.weight + '</td><td class="n"><input type="number" style="width:70px" data-zhs="' + U.esc(pt.name) + '" value="' + ((p.comprehensive.scores || {})[pt.name] || 0) + '"></td><td class="n">' + pt.contrib.toFixed(2) + '</td></tr>'; }).join('') +
           '<tr><td><b>综测总分</b></td><td colspan="2"></td><td class="n"><b>' + comp.total.toFixed(2) + '</b></td></tr></table>' +
           '<div class="btn-row"><button class="btn btn-sm btn-ghost" id="zh-reset">重新粘贴细则</button></div>';
-        zh.querySelectorAll('[data-zhs]').forEach(function (i) { i.onchange = function () { S.mutate(function () { p.comprehensive.scores[i.getAttribute('data-zhs')] = +i.value || 0; }); renderZh(); }; });
+        zh.querySelectorAll('[data-zhs]').forEach(function (i) {
+          i.onchange = function () {
+            var key = i.getAttribute('data-zhs'), old = (p.comprehensive.scores || {})[key] || 0;
+            if (!S.inRange('comprehensive', +i.value)) { i.value = old; U.toast('综测得分须 0–200，已恢复原值', 'err'); return; }
+            S.mutate(function () { p.comprehensive.scores[key] = +i.value; }); renderZh();
+          };
+        });
         zh.querySelector('#zh-reset').onclick = function () { S.mutate(function () { p.comprehensive = { pasted: false, weights: null, scores: null }; }); renderZh(); };
       }
     }
