@@ -78,21 +78,25 @@ UC.ui = (function () {
     function fld(label, id, val, ph) { return '<div class="field"><label>' + label + '</label><input id="pf-' + id + '" value="' + esc(val == null ? '' : val) + '" placeholder="' + esc(ph || '') + '"></div>'; }
     modal({
       title: '个人大学档案', body: body, actions: [{ label: '取消', cls: 'btn-ghost' }, {
-        label: '保存档案', cls: 'btn-ink', onClick: function (ov) {
+        label: '保存档案', cls: 'btn-ink', keepOpen: true, onClick: function (ov) {
           var g = function (id) { var e = ov.querySelector('#pf-' + id); return e ? e.value.trim() : ''; };
+          /* 校验失败：保留弹窗与输入，不关闭 */
           if (g('semesterStart') && !S.parseDate(g('semesterStart'))) { toast('学期开始日期非法或不存在（YYYY-MM-DD）', 'err'); return; }
           var wk = +g('semesterWeeks'); if (!Number.isInteger(wk) || wk < 1 || wk > 30) { toast('学期周数须 1–30 整数', 'err'); return; }
           var gr = +g('grade'); if (!Number.isInteger(gr) || gr < 1 || gr > 4) { toast('年级须整数 1–4', 'err'); return; }
+          var sl = g('sleepHours') === '' ? 7 : +g('sleepHours');
+          if (!S.inRange('sleepHours', sl)) { toast('睡眠须 0–24', 'err'); return; }
+          var lf = g('lifeHours') === '' ? 21 : +g('lifeHours');
+          if (!S.inRange('lifeHours', lf)) { toast('生活必需须 0–168', 'err'); return; }
           var np = Object.assign({}, S.state.profile || {}, {
             school: g('school'), college: g('college'), grade: gr, major: g('major'), goal: g('goal'),
-            semesterStart: g('semesterStart'), semesterWeeks: wk,
-            sleepHours: (g('sleepHours') === '' || isNaN(+g('sleepHours'))) ? 7 : Math.max(0, +g('sleepHours')),
-            lifeHours: g('lifeHours') === '' ? 21 : Math.max(0, +g('lifeHours'))
+            semesterStart: g('semesterStart') || null, semesterWeeks: wk,
+            sleepHours: sl, lifeHours: lf
           });
           np.targets = np.targets || []; np.fixedTasks = np.fixedTasks || [];
           np.creditsRequired = np.creditsRequired || {}; np.creditsEarned = np.creditsEarned || {}; np.gpaCourses = np.gpaCourses || [];
           np.demo = false;
-          if (S.mutate(function (st) { st.profile = np; })) toast('档案已保存', 'ok');
+          if (S.mutate(function (st) { st.profile = np; })) { toast('档案已保存', 'ok'); ov.remove(); }
         }
       }]
     });

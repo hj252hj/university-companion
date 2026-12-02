@@ -81,6 +81,7 @@ UC.views.rules = {
         '<div class="rule-meta"><span>置信 <b>' + U.esc(rule.confidence) + '</b></span><span>向谁确认 <b>' + U.esc(rule.confirmWith) + '</b></span></div>' +
         '<div class="taglist">' + (rule.conditions || []).map(function (c) { return '<span class="tag">条件·' + U.esc(c) + '</span>'; }).join('') + (rule.materials || []).map(function (m) { return '<span class="tag">材料·' + U.esc(m) + '</span>'; }).join('') + '</div>' +
         '<div class="excerpt">' + U.esc(rule.excerpt) + '</div>' +
+        '<div class="questions"><b>向' + U.esc(rule.confirmWith || '主管部门') + '确认时要问的 3 个问题：</b><ol>' + (rule.confirmQuestions || []).map(function (q) { return '<li>' + U.esc(q) + '</li>'; }).join('') + '</ol></div>' +
         '<details><summary class="muted">查看固定 JSON</summary><pre class="formula" style="white-space:pre-wrap">' + U.esc(JSON.stringify(rule, null, 2)) + '</pre></details>' +
         '<div class="btn-row"><button class="btn btn-ink" id="pv-ok">确认写入规则卡</button><button class="btn btn-ghost" id="pv-no">放弃</button></div></div></div>';
       prev.querySelector('#pv-no').onclick = function () { prev.innerHTML = ''; };

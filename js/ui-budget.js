@@ -6,6 +6,9 @@ UC.views.budget = {
     var S = UC.store, E = UC.engine, U = UC.ui, p = S.state.profile;
     if (!p) { root.innerHTML = U.head('时间预算与超载检测', '先建档，再录入课表、睡眠、固定事务与各目标预计投入。') + U.empty('尚未建档。请在顶部档案条<b>手动建档</b>或<b>一键载入体验档案</b>。'); return; }
     p.targets = p.targets || []; p.fixedTasks = p.fixedTasks || [];
+    /* 预算页方案含摊薄：取生成清单的摊薄量，采用后生成一次通过 */
+    var preGen = E.generateTasks();
+    var weeklyAdd = (preGen && preGen.weeklyAdd) || 0;
     root.innerHTML = U.head('时间预算与超载检测', '全部由本地代码计算：总时间 − 课程 − 睡眠 − 固定事务 − 生活必需 = 可用时间。三态输出：充足 / 接近上限 / 超载。超载时拒绝直接生成计划，给三个调整方案。') +
       '<div id="bd-computed"></div>' +
       '<div class="cols"><div class="panel"><h2>各目标预计投入</h2><div id="targets"></div><div class="field-row" style="margin-top:8px"><div class="field"><label>新目标</label><input id="tg-name"></div><div class="field"><label>小时/周</label><input id="tg-hours" type="number" min="0" value="5"></div><div class="field"><label>优先级(1最高)</label><input id="tg-pri" type="number" min="1" value="3"></div></div><div class="btn-row"><button class="btn btn-sm" id="tg-add">添加目标</button></div></div>' +
@@ -13,11 +16,11 @@ UC.views.budget = {
       '<h2 style="margin-top:14px">固定事务</h2><div id="fixed"></div><div class="field-row" style="margin-top:8px"><div class="field"><label>名称</label><input id="fx-name"></div><div class="field"><label>小时/周</label><input id="fx-hours" type="number" min="0" value="2"></div></div><div class="btn-row"><button class="btn btn-sm" id="fx-add">添加</button></div></div></div>';
 
     function updateComputed() {
-      var b = E.budget(); if (!b) return;
+      var b = E.budget(null, weeklyAdd); if (!b) return;
       var over = b.state === '超载';
       var barCls = over ? 'over' : (b.state === '接近上限' ? 'near' : '');
       var sealCls = over ? 'seal-conflict' : (b.state === '接近上限' ? 'seal-pending' : 'seal-confirmed');
-      var html = (over ? '<div class="alarm-band"><span class="seal seal-conflict seal-big stamp-in">超载</span><div class="alarm-text"><h2>时间预算超载</h2><p>计划 ' + b.planned.toFixed(1) + 'h/周 &gt; 可用 ' + b.available.toFixed(1) + 'h/周（利用率 ' + Math.round(Math.min(b.util, 999) * 100) + '%）。任务生成已暂停，请先选择下方一个调整方案。</p></div></div>' : '') +
+      var html = (over ? '<div class="alarm-band"><span class="seal seal-conflict seal-big stamp-in">超载</span><div class="alarm-text"><h2>时间预算超载</h2><p>计划 ' + b.planned.toFixed(1) + 'h/周 &gt; 可用 ' + b.available.toFixed(1) + 'h/周（' + utilText(b) + '）。任务生成已暂停，请先选择下方一个调整方案。</p></div></div>' : '') +
         '<div class="panel"><h2>预算明细 <span class="count">第 ' + U.esc(b.week == null ? '—' : b.week) + ' 周</span></h2>' +
         '<table class="ledger-table"><tr><th>项目</th><th class="n">小时/周</th><th>说明</th></tr>' +
         row('总时间', 168, '7×24') + row('− 睡眠', b.sleep, (p.sleepHours == null ? 7 : p.sleepHours) + 'h/天 × 7') + row('− 课程', b.course, '当前周次课表时段合并后合计') + row('− 固定事务', b.fixed, (p.fixedTasks || []).map(function (f) { return U.esc(f.name); }).join('、') || '无') + row('− 生活必需', b.life, '吃饭/通勤等') +
@@ -36,7 +39,7 @@ UC.views.budget = {
       root.querySelector('#bd-computed').innerHTML = html;
       root.querySelectorAll('[data-adj]').forEach(function (btn) {
         btn.onclick = function () {
-          var id = btn.getAttribute('data-adj'), bb = E.budget();
+          var id = btn.getAttribute('data-adj'), bb = E.budget(null, weeklyAdd);
           var a = bb.adjustments.find(function (x) { return x.id === id; });
           if (!a || a.disabled) return;
           S.commit(function () { E.applyAdjustment(id, bb); }, '已采用「' + a.name + '」，预算重算');

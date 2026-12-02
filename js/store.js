@@ -40,6 +40,33 @@ UC.store = (function () {
     return st;
   }
 
+  /* 归一化：字段超范围做 clamp/置 null，不清档；返回修正说明 */
+  function normalizeState(st) {
+    var notes = [];
+    function clampNum(obj, key, rangeName) {
+      if (!obj || obj[key] == null) return;
+      var v = +obj[key], r = RANGES[rangeName];
+      if (!r) return;
+      if (isNaN(v)) { delete obj[key]; notes.push(key + ' 非数值已移除'); return; }
+      var c = Math.max(r[0], Math.min(r[1], v));
+      if (c !== v) { obj[key] = c; notes.push(key + ' ' + v + '→' + c); }
+    }
+    var p = st.profile;
+    if (p) {
+      if (p.semesterStart === '') p.semesterStart = null;
+      ['sleepHours', 'lifeHours', 'semesterWeeks', 'grade', 'scholarshipLine', 'baoyanLine'].forEach(function (k) { clampNum(p, k, k); });
+      (Array.isArray(p.targets) ? p.targets : []).forEach(function (t) { clampNum(t, 'hoursPerWeek', 'hoursPerWeek'); });
+      (Array.isArray(p.fixedTasks) ? p.fixedTasks : []).forEach(function (t) { clampNum(t, 'hoursPerWeek', 'hoursPerWeek'); });
+      (Array.isArray(p.gpaCourses) ? p.gpaCourses : []).forEach(function (c) { clampNum(c, 'credit', 'credit'); clampNum(c, 'score', 'score'); });
+      if (p.comprehensive) {
+        if (p.comprehensive.weights) Object.keys(p.comprehensive.weights).forEach(function (k) { clampNum(p.comprehensive.weights, k, 'comprehensive'); });
+        if (p.comprehensive.scores) Object.keys(p.comprehensive.scores).forEach(function (k) { clampNum(p.comprehensive.scores, k, 'comprehensive'); });
+      }
+    }
+    if (st.settings) clampNum(st.settings, 'dailyCap', 'dailyCap');
+    return notes;
+  }
+
   function backupRaw(raw, reason) {
     try { localStorage.setItem('uc_state_backup_' + Date.now(), raw); } catch (e) {}
     return reason;
@@ -51,10 +78,12 @@ UC.store = (function () {
     if (raw) {
       try {
         var parsed = JSON.parse(raw);
-        if (parsed && parsed.version === 1 && Array.isArray(parsed.events) && Array.isArray(parsed.tasks) && Array.isArray(parsed.rules) && Array.isArray(parsed.sources) && validateImport(parsed).length === 0) {
+        if (parsed && parsed.version === 1 && Array.isArray(parsed.events) && Array.isArray(parsed.tasks) && Array.isArray(parsed.rules) && Array.isArray(parsed.sources)) {
           state = mergeNational(parsed);
+          var fixes = normalizeState(state); /* 超范围归一化，不整档清空 */
+          if (fixes.length) err = '已归一化修正超范围字段：' + fixes.slice(0, 5).join('；');
         } else {
-          err = backupRaw(raw, '版本不匹配或字段/类型校验失败，已备份旧数据（uc_state_backup_*）并重建');
+          err = backupRaw(raw, '结构损坏（版本/类型/JSON），已备份旧数据（uc_state_backup_*）并重建');
           state = defaultState();
         }
       } catch (e) {
@@ -123,7 +152,15 @@ UC.store = (function () {
   }
 
   /* 导入完整 schema 校验 */
-  function isDate(s) { return s === null || parseDate(s) !== null; }
+  /* 数值合法范围单一事实源：UI 保存与 validateImport 共用 */
+  var RANGES = {
+    sleepHours: [0, 24], lifeHours: [0, 168], semesterWeeks: [1, 30], grade: [1, 4],
+    hoursPerWeek: [0, 168], scholarshipLine: [0, 5], baoyanLine: [0, 5],
+    credit: [0, 30], score: [0, 100], comprehensive: [0, 200], /* 综测加分可超100 */
+    dailyCap: [0, 1000], examDaily: [0.5, 24], mastery: [1, 5], estHours: [0, 1000], weight: [0, 100]
+  };
+  function inRange(name, v) { var r = RANGES[name]; return r ? num(v, r[0], r[1]) : true; }
+  function isDate(s) { return s === null || s === '' || parseDate(s) !== null; } /* 空串归一化为 null */
   function isTime(s) { return s === null || /^([01]\d|2[0-3]):[0-5]\d$/.test(s); }
   function num(v, min, max) { return typeof v === 'number' && isFinite(v) && v >= min && (max == null || v <= max); }
   function str(v) { return typeof v === 'string'; }
@@ -139,21 +176,23 @@ UC.store = (function () {
       else {
         if (p.grade != null && !num(p.grade, 1, 4)) errs.push('grade 应 1–4');
         if (p.semesterStart != null && !isDate(p.semesterStart)) errs.push('semesterStart 非法日期');
-        if (p.semesterWeeks != null && !num(p.semesterWeeks, 1, 60)) errs.push('semesterWeeks 应 1–60');
-        if (p.sleepHours != null && !num(p.sleepHours, 0, 24)) errs.push('sleepHours 应 0–24');
-        if (p.lifeHours != null && !num(p.lifeHours, 0, 168)) errs.push('lifeHours 应 0–168');
-        if (p.targets && !Array.isArray(p.targets)) errs.push('targets 应为数组');
-        (p.targets || []).forEach(function (t, i) { if (!idOk(t.id)) errs.push('targets[' + i + '].id 非法'); if (!num(t.hoursPerWeek, 0, 168)) errs.push('targets[' + i + '].hoursPerWeek 应 0–168'); });
-        (p.fixedTasks || []).forEach(function (t, i) { if (!num(t.hoursPerWeek, 0, 168)) errs.push('fixedTasks[' + i + '].hoursPerWeek 应 0–168'); });
+        if (p.semesterWeeks != null && !inRange('semesterWeeks', p.semesterWeeks)) errs.push('semesterWeeks 应 1–30');
+        if (p.sleepHours != null && !inRange('sleepHours', p.sleepHours)) errs.push('sleepHours 应 0–24');
+        if (p.lifeHours != null && !inRange('lifeHours', p.lifeHours)) errs.push('lifeHours 应 0–168');
+        if (p.targets != null && !Array.isArray(p.targets)) errs.push('targets 应为数组');
+        if (p.fixedTasks != null && !Array.isArray(p.fixedTasks)) errs.push('fixedTasks 应为数组');
+        if (p.gpaCourses != null && !Array.isArray(p.gpaCourses)) errs.push('gpaCourses 应为数组');
+        (Array.isArray(p.targets) ? p.targets : []).forEach(function (t, i) { if (!idOk(t.id)) errs.push('targets[' + i + '].id 非法'); if (!inRange('hoursPerWeek', t.hoursPerWeek)) errs.push('targets[' + i + '].hoursPerWeek 应 0–168'); });
+        (Array.isArray(p.fixedTasks) ? p.fixedTasks : []).forEach(function (t, i) { if (!inRange('hoursPerWeek', t.hoursPerWeek)) errs.push('fixedTasks[' + i + '].hoursPerWeek 应 0–168'); });
         if (p.gpaScale && ['standard4', 'pku4', 'five'].indexOf(p.gpaScale) < 0) errs.push('gpaScale 非法');
-        if (p.scholarshipLine != null && !num(p.scholarshipLine, 0, 5)) errs.push('scholarshipLine 应 0–5');
-        if (p.baoyanLine != null && !num(p.baoyanLine, 0, 5)) errs.push('baoyanLine 应 0–5');
+        if (p.scholarshipLine != null && !inRange('scholarshipLine', p.scholarshipLine)) errs.push('scholarshipLine 应 0–5');
+        if (p.baoyanLine != null && !inRange('baoyanLine', p.baoyanLine)) errs.push('baoyanLine 应 0–5');
         ['school', 'college', 'major', 'goal'].forEach(function (k) { if (p[k] != null && typeof p[k] !== 'string') errs.push('profile.' + k + ' 应为字符串'); });
         if (p.comprehensive != null && typeof p.comprehensive === 'object') {
-          if (p.comprehensive.weights != null && typeof p.comprehensive.weights === 'object') Object.keys(p.comprehensive.weights).forEach(function (k) { if (!num(p.comprehensive.weights[k], 0, 100)) errs.push('comprehensive.weights.' + k + ' 应 0–100'); });
-          if (p.comprehensive.scores != null && typeof p.comprehensive.scores === 'object') Object.keys(p.comprehensive.scores).forEach(function (k) { if (!num(p.comprehensive.scores[k], 0, 100)) errs.push('comprehensive.scores.' + k + ' 应 0–100'); });
+          if (p.comprehensive.weights != null && typeof p.comprehensive.weights === 'object') Object.keys(p.comprehensive.weights).forEach(function (k) { if (!inRange('comprehensive', p.comprehensive.weights[k])) errs.push('comprehensive.weights.' + k + ' 应 0–200'); });
+          if (p.comprehensive.scores != null && typeof p.comprehensive.scores === 'object') Object.keys(p.comprehensive.scores).forEach(function (k) { if (!inRange('comprehensive', p.comprehensive.scores[k])) errs.push('comprehensive.scores.' + k + ' 应 0–200'); });
         }
-        (p.gpaCourses || []).forEach(function (c, i) { if (!num(c.credit, 0, 30)) errs.push('gpaCourses[' + i + '].credit 应 0–30'); if (!num(c.score, 0, 100)) errs.push('gpaCourses[' + i + '].score 应 0–100'); });
+        (Array.isArray(p.gpaCourses) ? p.gpaCourses : []).forEach(function (c, i) { if (!inRange('credit', c.credit)) errs.push('gpaCourses[' + i + '].credit 应 0–30'); if (!inRange('score', c.score)) errs.push('gpaCourses[' + i + '].score 应 0–100'); });
       }
     }
     (o.events || []).forEach(function (e, i) {
@@ -260,6 +299,7 @@ UC.store = (function () {
     KEY: KEY, get state() { return state; }, uid: uid, todayStr: todayStr, parseDate: parseDate, daysInMonth: daysInMonth, clone: clone,
     load: load, save: save, mutate: mutate, commit: commit, persistenceCheck: persistenceCheck,
     loadDemo: loadDemo, clearAll: clearAll, exportJSON: exportJSON, importJSON: importJSON, validateImport: validateImport,
-    getSource: getSource, getRule: getRule, addSource: addSource, addRule: addRule, addEvent: addEvent, addTask: addTask, remove: remove
+    getSource: getSource, getRule: getRule, addSource: addSource, addRule: addRule, addEvent: addEvent, addTask: addTask, remove: remove,
+    RANGES: RANGES, inRange: inRange, normalizeState: normalizeState
   };
 })();

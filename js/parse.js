@@ -69,7 +69,15 @@ UC.parse = (function () {
     text = (text || '').trim();
     var warnings = [], lines = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
     var titleLine = lines.find(function (l) { return /关于.*的(通知|规定|办法|公告|细则)/.test(l); }) || lines[0] || '';
-    var item = titleLine.replace(/^关于/, '').replace(/的(通知|规定|办法|公告|细则).*$/, '').trim() || text.slice(0, 20);
+    var item = titleLine.replace(/^关于/, '').replace(/的(通知|规定|办法|公告|细则).*$/, '').trim();
+    /* 标题抽取失败（整句/过长）时按关键词归纳事项名，不整句当标题 */
+    if (!item || item.length > 30 || /[，。；、]/.test(item)) {
+      if (/奖学金/.test(text)) item = '奖学金评审';
+      else if (/转专业/.test(text)) item = '转专业申请';
+      else if (/培养方案|学分/.test(text)) item = '培养方案与学分';
+      else item = text.slice(0, 20);
+    }
+    if (!item) item = text.slice(0, 20);
     var sentences = text.split(/[。；;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
 
     var audience = '未明确';
@@ -81,7 +89,11 @@ UC.parse = (function () {
     }
     var conditions = [], materials = [], materialExcerpt = '';
     sentences.forEach(function (sen) {
-      if (/排名|前\d+%|无不及格|无挂科|无处分|四级|CET4|425|绩点|GPA|方可|须符合|申报条件|评选条件/.test(sen) && sen.length < 90) conditions.push(sen);
+      if (/排名|前\d+%|无不及格|无挂科|无处分|四级|CET4|425|绩点|GPA|方可|须符合|申报条件|评选条件/.test(sen) && sen.length < 90) {
+        /* 复合条件按顿号/分号逐条拆分评估 */
+        var parts = sen.split(/[、；]/).map(function (x) { return x.replace(/^(学业成绩|的学生|者|可申报|方可申报|即可申报)+/g, '').replace(/(的学生|者)?(可申报|方可申报|即可申报).*$/g, '').trim(); }).filter(function (x) { return x.length >= 2; });
+        if (parts.length > 1) conditions.push.apply(conditions, parts); else conditions.push(sen);
+      }
       if (/提交|报送|提供|携带|材料|申请表|成绩单|证书|证明/.test(sen) && !materialExcerpt) materialExcerpt = sen;
     });
     var matRe = /(申请表|成绩单|获奖证书[^，。、\s]*|证书复印件|证明材料|证明|评议记录|立项申请书|导师意见|复印件|照片|体检表|认定申请表|公示材料)/g, mm;
@@ -92,7 +104,7 @@ UC.parse = (function () {
     var dlDates = [], dlTime = null, rangeNote = null;
     dlSentences.forEach(function (s) {
       /* 起止区间"X月X日至Y月Y日 / X日至Y日"：取结束日为截止候选，不直接判冲突 */
-      var rangeRe = /(?:(\d{1,2})\s*月\s*(\d{1,2})\s*日)?\s*[至到—–-]\s*(?:(\d{1,2})\s*月)?\s*(\d{1,2})\s*日/.exec(s);
+      var rangeRe = /(?:(\d{4})\s*年)?\s*(?:(\d{1,2})\s*月\s*(\d{1,2})\s*日)?\s*[至到—–-]+\s*(?:(\d{4})\s*年)?\s*(?:(\d{1,2})\s*月)?\s*(\d{1,2})\s*日/.exec(s);
       var hasRange = /[至到—–-]/.test(s) && /日/.test(s) && rangeRe && /月|日/.test(s);
       if (hasRange) {
         var datesInRange = findDates(s);

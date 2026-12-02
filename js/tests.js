@@ -269,6 +269,52 @@ UC.tests = (function () {
       S.mutate(function (st) { st.profile.sleepHours = oldS; st.profile.lifeHours = oldL; });
       return { pass: ext.disabled === true && before === after, detail: 'disabled=' + ext.disabled + ' unchanged=' + (before === after) };
     });
+
+    /* ===== 最终复测回归 ===== */
+    t('回归·load 超范围归一化不清档（结构损坏才重建）', function () {
+      S.clearAll();
+      S.mutate(function (st) {
+        st.profile = { semesterStart: null, semesterWeeks: 18, sleepHours: 24, lifeHours: 10, targets: [], fixedTasks: [], creditsRequired: {}, creditsEarned: {}, gpaCourses: [], comprehensive: { pasted: true, weights: { 智育: 70 }, scores: { 智育: 105 } } };
+      });
+      /* 手动把超范围写入存储再 load */
+      var raw = JSON.parse(localStorage.getItem(S.KEY));
+      raw.profile.lifeHours = 500;
+      localStorage.setItem(S.KEY, JSON.stringify(raw));
+      var res = S.load();
+      var kept = res.state.profile && res.state.profile.sleepHours === 24 && res.state.profile.comprehensive.scores['智育'] === 105;
+      var clamped = res.state.profile.lifeHours === 168;
+      S.clearAll(); S.loadDemo();
+      return { pass: kept && clamped, detail: 'kept=' + kept + ' clamped=' + clamped };
+    });
+    t('回归·奖学金演示：标题正确+材料识别+复合条件逐条待确认', function () {
+      var text = D.demoScholarshipText();
+      var r = P.parseNotice(text, p).rule;
+      var elig = E.eligibility(r, p);
+      var rankPending = elig.some(function (e) { return /排名|前10%/.test(e.text) && e.verdict === '待确认'; });
+      return { pass: /奖学金评审/.test(r.item) && r.item.length <= 30 && !/，|。/.test(r.item) && r.materials.length >= 3 && rankPending && r.conditions.length >= 3, detail: 'item=' + r.item + ' materials=' + r.materials.length + ' conditions=' + r.conditions.length };
+    });
+    t('回归·聊天通用词走最近死线、事项匹配去重限量', function () {
+      var a = UC.app.chatAnswer('最近死线？');
+      var b = UC.app.chatAnswer('电赛校内选拔什么时候截止');
+      return { pass: /最近死线/.test(a) && /电赛/.test(b) && b.indexOf('算不了') < 0, detail: a.slice(0, 20) + ' | ' + b.slice(0, 30) };
+    });
+    t('回归·区间结束日带年份（至2026年12月15日）', function () {
+      var r = P.parseNotice('奖学金材料报送时间为2026年12月1日至2026年12月15日，逾期不予受理。', p);
+      return { pass: r.rule.deadline === '2026-12-15' && r.rule.status !== 'conflict', detail: 'deadline=' + r.rule.deadline + ' status=' + r.rule.status };
+    });
+    t('回归·预算页方案含摊薄与任务页一致', function () {
+      var g = E.generateTasks();
+      var b1 = g.budget;
+      var b2 = E.budget(null, g.weeklyAdd || 0);
+      return { pass: Math.abs(b1.effAvail - b2.effAvail) < 1e-9 && (b1.weeklyAdd || 0) >= 0, detail: 'effAvail=' + b2.effAvail.toFixed(1) };
+    });
+    t('回归·聊天 week=null 提示未设学期开始', function () {
+      S.clearAll();
+      S.mutate(function (st) { st.profile = { semesterStart: null, targets: [], fixedTasks: [], creditsRequired: {}, creditsEarned: {}, gpaCourses: [] }; });
+      var a = UC.app.chatAnswer('今天有什么课');
+      S.clearAll(); S.loadDemo();
+      return { pass: /未设学期开始/.test(a), detail: a.slice(0, 20) };
+    });
     return R;
   }
 

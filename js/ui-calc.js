@@ -8,7 +8,7 @@ UC.views.calc = {
     var scale = p.gpaScale || 'standard4';
     root.innerHTML = U.head('可解释计算器', '全部计算本地代码完成。页面显示公式、输入项与依据。') +
       '<div class="panel"><h2>① 学分进度</h2><p class="muted">录入培养方案各类学分要求与已修，缺口红黄灯预警。红=必修/核心缺口或≥6分；黄=选修缺口；绿=已满足。</p><div id="cr-table"></div>' +
-      '<div class="field-row" style="margin-top:8px"><div class="field"><label>新类别</label><input id="cr-cat"></div><div class="field"><label>要求学分</label><input id="cr-req" type="number" value="2"></div><div class="field"><label>已修学分</label><input id="cr-earn" type="number" value="0"></div></div><div class="btn-row"><button class="btn btn-sm" id="cr-add">添加类别</button>' + U.sourceBtn('src-demo-plan') + '</div></div>' +
+      '<div class="field-row" style="margin-top:8px"><div class="field"><label>新类别</label><input id="cr-cat"></div><div class="field"><label>要求学分</label><input id="cr-req" type="number" value="2"></div><div class="field"><label>已修学分</label><input id="cr-earn" type="number" value="0"></div></div><div class="btn-row"><button class="btn btn-sm" id="cr-add">添加类别</button>' + creditBasisBtn() + '</div></div>' +
       '<div class="panel"><h2>② GPA / 综测 what-if 沙盘</h2>' +
       '<div class="field-row"><div class="field"><label>绩点算法</label><select id="gp-scale">' + Object.keys(D.gpaScales).map(function (k) { return '<option value="' + k + '"' + (scale === k ? ' selected' : '') + '>' + D.gpaScales[k].name + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>奖学金线</label><input id="gp-sch" type="number" step="0.01" value="' + U.esc(p.scholarshipLine || 3.5) + '"></div>' +
@@ -30,6 +30,14 @@ UC.views.calc = {
       root.querySelectorAll('[data-crreq]').forEach(function (i) { i.onchange = function () { S.mutate(function () { p.creditsRequired[i.getAttribute('data-crreq')] = +i.value || 0; }); renderCredits(); }; });
       root.querySelectorAll('[data-crearn]').forEach(function (i) { i.onchange = function () { S.mutate(function () { p.creditsEarned[i.getAttribute('data-crearn')] = +i.value || 0; }); renderCredits(); }; });
       root.querySelectorAll('[data-crdel]').forEach(function (b) { b.onclick = function () { var c = b.getAttribute('data-crdel'); S.mutate(function () { delete p.creditsRequired[c]; delete p.creditsEarned[c]; }); renderCredits(); }; });
+    }
+    /* 学分依据：指向用户自己的培养方案来源；无来源时禁用并说明 */
+    function creditBasisBtn() {
+      var hasDemo = !!S.getSource('src-demo-plan');
+      if (hasDemo) return U.sourceBtn('src-demo-plan');
+      var userPlan = S.state.sources.find(function (s) { return s.kind === 'school'; });
+      if (userPlan) return U.sourceBtn(userPlan.id);
+      return '<button class="btn btn-sm btn-ghost" disabled title="尚未粘贴本校培养方案，请先去校规识别器粘贴">依据文件（未提供）</button>';
     }
     renderCredits();
     root.querySelector('#cr-add').onclick = function () { var c = root.querySelector('#cr-cat').value.trim(); if (!c) return; S.mutate(function () { p.creditsRequired[c] = +root.querySelector('#cr-req').value || 0; p.creditsEarned[c] = +root.querySelector('#cr-earn').value || 0; }); renderCredits(); };

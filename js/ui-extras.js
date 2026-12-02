@@ -50,7 +50,11 @@ window.UC = window.UC || {};
             var m = Object.assign({}, local.rule);
             ['item', 'audience', 'conditions', 'materials', 'excerpt', 'confidence'].forEach(function (k) { if (res.data[k] !== undefined) m[k] = res.data[k]; });
             if (res.data.deadline !== undefined) { m.deadline = res.data.deadline; m.deadlineText = res.data.deadline || '未提供'; }
-            m.status = local.rule.status; m.confirmQuestions = local.rule.confirmQuestions; m.crossCollege = local.rule.crossCollege;
+            /* 合并后按最终字段重算状态与确认问题：不许已确认+截止未提供，问题不引用不存在的日期 */
+            if (m.status === 'confirmed' && (!(m.conditions || []).length || !m.deadline || m.audience === '未明确')) m.status = 'pending';
+            if (m.status === 'pending' && m.deadline && (m.conditions || []).length && m.audience !== '未明确' && !local.rule.crossCollege && local.rule.status !== 'conflict') m.status = 'confirmed';
+            m.confirmQuestions = P.buildQuestions(m.item, m.confirmWith, m.deadline, m.audience);
+            m.crossCollege = local.rule.crossCollege;
             build(m, '模型 + 程序校验' + (res.truncated ? '（输入超6000字已截断）' : ''));
           } else build(local.rule, '本地解析');
         });
