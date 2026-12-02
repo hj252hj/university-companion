@@ -38,12 +38,11 @@ UC.views.budget = {
         btn.onclick = function () {
           var id = btn.getAttribute('data-adj'), a = E.budget().adjustments.find(function (x) { return x.id === id; });
           if (!a) return;
-          S.mutate(function (st) {
+          if (S.mutate(function (st) {
             if (id === 'reduce') a.targets.forEach(function (t) { var tg = st.profile.targets.find(function (x) { return x.id === t.id; }); if (tg) tg.hoursPerWeek = t.to; });
             if (id === 'defer') st.profile.targets = st.profile.targets.filter(function (t) { return a.drop.indexOf(t.id) < 0; });
             if (id === 'extend') { var sc = b.planned > 0 ? b.available / b.planned : 0; st.profile.targets.forEach(function (t) { t.hoursPerWeek = Math.round(E.nonNeg(t.hoursPerWeek) * sc * 10) / 10; }); st.profile.extendWeeks = a.extraWeeks; }
-          });
-          U.toast('已采用「' + a.name + '」，预算重算', 'ok'); UC.views.budget.render(root);
+          })) U.toast('已采用「' + a.name + '」，预算重算', 'ok'); UC.views.budget.render(root);
         };
       });
     }
@@ -70,8 +69,8 @@ UC.views.budget = {
     root.querySelector('#bd-save').onclick = function () {
       var sl = +root.querySelector('#bd-sleep').value, lf = +root.querySelector('#bd-life').value;
       if (!(sl >= 0 && sl <= 24) || !(lf >= 0 && lf <= 168)) { U.toast('睡眠须0–24、生活须0–168', 'err'); return; }
-      S.mutate(function (st) { st.profile.sleepHours = sl; st.profile.lifeHours = lf; });
-      U.toast('已保存', 'ok'); updateComputed();
+      if (S.mutate(function (st) { st.profile.sleepHours = sl; st.profile.lifeHours = lf; })) U.toast('已保存', 'ok');
+      updateComputed();
     };
     var fx = root.querySelector('#fixed');
     fx.innerHTML = (p.fixedTasks || []).map(function (f, i) { return '<div class="checkline"><span>' + U.esc(f.name) + ' · ' + U.esc(f.hoursPerWeek) + 'h/周</span><button class="btn btn-sm btn-ghost" data-fx="' + i + '">移除</button></div>'; }).join('') || '<p class="muted">无固定事务。</p>';

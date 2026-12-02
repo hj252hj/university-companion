@@ -46,7 +46,7 @@ UC.views.rules = {
           if (res.data.deadline !== undefined) { m.deadline = res.data.deadline; m.deadlineText = res.data.deadline ? (res.data.deadline + (local.rule.deadlineTime ? ' ' + local.rule.deadlineTime : '')) : '未提供'; }
           m.status = local.rule.status;
           m.confirmQuestions = local.rule.confirmQuestions; m.crossCollege = local.rule.crossCollege; m.datesFound = local.rule.datesFound;
-          finish(m, local.warnings, '模型解析（' + (res.source === 'cache' ? '命中缓存' : '百炼 ' + S.state.settings.model) + '）+ 程序校验');
+          finish(m, local.warnings, '模型解析（' + (res.source === 'cache' ? '命中缓存' : '百炼 ' + S.state.settings.model) + '）+ 程序校验' + (res.truncated ? '；输入超6000字已截断，仅解析前段' : ''));
         });
       } else finish(local.rule, local.warnings, '本地解析（未启用模型）');
     };
@@ -68,15 +68,15 @@ UC.views.rules = {
       prev.querySelector('#pv-no').onclick = function () { prev.innerHTML = ''; };
       prev.querySelector('#pv-ok').onclick = function () {
         var dl = prev.querySelector('#pv-dl').value.trim();
-        if (dl && !/^\d{4}-\d{2}-\d{2}$/.test(dl)) { U.toast('截止时间格式应为 YYYY-MM-DD 或留空', 'err'); return; }
+        if (dl && !S.parseDate(dl)) { U.toast('截止日期非法或不存在（YYYY-MM-DD），请修正或留空=未提供', 'err'); return; }
         rule.item = prev.querySelector('#pv-item').value.trim() || rule.item;
         rule.audience = prev.querySelector('#pv-aud').value.trim() || rule.audience;
         rule.deadline = dl || null; rule.deadlineText = dl || '未提供';
         rule.status = prev.querySelector('#pv-status').value;
         if (!rule.deadline && rule.status === 'confirmed') rule.status = 'pending';
-        var src = S.addSource({ kind: 'school', grade: 'B', title: rule.item + '（用户粘贴）', org: '用户提供·未核验', url: null, date: null, lastVerified: null, excerpt: rule.excerpt, note: '用户提供·未核验；发布日期以原件为准，不填粘贴当天；请对照本校正式文件' });
+        var src = S.addSource({ kind: 'school', grade: 'U', title: rule.item + '（用户粘贴）', org: '用户提供·未核验', url: null, date: null, lastVerified: null, excerpt: rule.excerpt, note: '用户提供·未核验；发布日期以原件为准，不填粘贴当天；请对照本校正式文件' });
         rule.sourceId = src.id; rule.rawText = text.slice(0, 2000);
-        S.mutate(function (st) {
+        var savedOk = S.mutate(function (st) {
           S.addRule(rule);
           /* 冲突联动：新旧两条状态同步 */
           if (rule.status === 'conflict' && rule.conflictsWith) rule.conflictsWith.forEach(function (oid) {
@@ -85,7 +85,7 @@ UC.views.rules = {
           });
         });
         prev.innerHTML = ''; ta.value = '';
-        U.toast('规则卡已写入：' + rule.item, 'ok');
+        if (savedOk) U.toast('规则卡已写入：' + rule.item, 'ok');
         UC.views.rules.render(root); U.bindSource(root);
       };
     }
@@ -113,10 +113,10 @@ UC.views.rules = {
         (r.status === 'pending' ? '<button class="btn btn-sm" data-q>向' + U.esc(r.confirmWith || '主管部门') + '确认的3个问题</button>' : '') +
         (r.status === 'conflict' ? '<button class="btn btn-sm btn-seal" data-resolve>确认最新版</button>' : '') +
         (isNational ? '' : '<button class="btn btn-sm btn-ghost" data-del>删除</button>') + '</div>' +
-        '<div class="excerpt" hidden>' + U.esc(r.excerpt || '无原文片段') + '</div>' +
+        '<div class="excerpt" hidden data-ex-body>' + U.esc(r.excerpt || '无原文片段') + '</div>' +
         (r.status === 'pending' ? '<div class="questions" hidden><b>向' + U.esc(r.confirmWith || '主管部门') + '确认时要问的 3 个问题：</b><ol>' + (r.confirmQuestions || P.buildQuestions(r.item, r.confirmWith, r.deadline, r.audience)).map(function (q) { return '<li>' + U.esc(q) + '</li>'; }).join('') + '</ol></div>' : '') +
         (r.status === 'conflict' ? '<div class="conflict-note">两份文件不一致' + (r.conflictsWith && r.conflictsWith.length ? '（关联 ' + r.conflictsWith.length + ' 条）' : '') + '，请向' + U.esc(r.confirmWith || '发文部门') + '确认现行有效版本后再执行。' + (r.deadlineText && r.deadlineText.indexOf('/') >= 0 ? ' 文本内矛盾日期：' + U.esc(r.deadlineText) : '') + '</div>' : '');
-      var ex = div.querySelector('.excerpt');
+      var ex = div.querySelector('[data-ex-body]');
       div.querySelector('[data-ex]').onclick = function () { ex.hidden = !ex.hidden; };
       var q = div.querySelector('.questions'); var qb = div.querySelector('[data-q]'); if (qb) qb.onclick = function () { q.hidden = !q.hidden; };
       var db = div.querySelector('[data-del]'); if (db) db.onclick = function () { U.confirmModal('删除规则卡', '确定删除「' + U.esc(r.item) + '」？', function () { S.mutate(function (st) { S.remove(st.rules, r.id); }); UC.views.rules.render(root); U.bindSource(root); }); };

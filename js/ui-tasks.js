@@ -1,11 +1,12 @@
-/* 大学陪伴 · 任务闭环与阶段检查清单（P0）：静态模板+个性化；绑定规则/容量/死线；完成/延期/调整 */
+/* 大学陪伴 · 任务闭环与阶段检查清单（P0）：静态模板+个性化；绑定规则/容量/死线；完成/延期/调整
+   列表用 DOM textContent 渲染（用户可控字段不拼 HTML），保存统一走 S.commit。 */
 window.UC = window.UC || {};
 UC.views.tasks = {
   name: '任务闭环', group: '算得清', pri: 'P0', render: function (root) {
-    var S = UC.store, E = UC.engine, U = UC.ui, p = S.state.profile;
+    var S = UC.store, E = UC.engine, U = UC.ui, el = U.el, p = S.state.profile;
     var filter = 'all';
-    root.innerHTML = U.head('任务闭环与阶段检查清单', '建档生成本学期必做/建议做清单（静态权威模板 + 个性化微调）。路线图绑定本校规则、时间容量与目标死线，输出含预计耗时、前置条件、来源与完成状态的任务，不输出空泛建议。') +
-      '<div class="panel"><h2>生成本学期清单</h2><div class="btn-row"><button class="btn btn-ink" id="tk-gen">生成清单（容量闸门）</button><span class="muted">超载时拒绝生成，先调整时间预算。</span></div><div id="tk-genprev"></div></div>' +
+    root.innerHTML = U.head('任务闭环与阶段检查清单', '建档生成本学期必做/建议做清单（静态权威模板 + 个性化微调）。路线图绑定本校规则、时间容量与目标死线，输出含预计耗时、来源与完成状态的任务，不输出空泛建议。') +
+      '<div class="panel"><h2>生成本学期清单</h2><div class="btn-row"><button class="btn btn-ink" id="tk-gen">生成清单（容量闸门）</button><span class="muted">容量不足时拒绝生成，先调整时间预算。</span></div><div id="tk-genprev"></div></div>' +
       '<div class="panel"><h2>任务 <span class="count" id="tk-count"></span></h2><div class="btn-row" id="tk-filters"></div><div id="tk-list"></div></div>';
 
     root.querySelector('#tk-gen').onclick = function () {
@@ -22,8 +23,8 @@ UC.views.tasks = {
         '</table><div class="btn-row"><button class="btn btn-ink" id="tk-addsel">加入选中</button></div>';
       prev.querySelector('#tk-addsel').onclick = function () {
         var sel = []; prev.querySelectorAll('[data-geni]').forEach(function (c) { if (c.checked) sel.push(res.tasks[+c.getAttribute('data-geni')]); });
-        S.mutate(function (st) { sel.forEach(function (t) { S.addTask(Object.assign({}, t)); }); });
-        prev.innerHTML = ''; U.toast('已加入 ' + sel.length + ' 项任务', 'ok'); renderList();
+        S.commit(function (st) { sel.forEach(function (t) { S.addTask(Object.assign({}, t)); }); }, '已加入 ' + sel.length + ' 项任务');
+        prev.innerHTML = ''; renderList();
       };
     };
 
@@ -37,32 +38,36 @@ UC.views.tasks = {
       var all = S.state.tasks, done = all.filter(function (t) { return t.status === 'done'; }).length;
       root.querySelector('#tk-count').textContent = done + ' / ' + all.length + ' 完成';
       var list = all.filter(function (t) { return filter === 'all' || t.status === filter; });
-      var el = root.querySelector('#tk-list');
-      if (!list.length) { el.innerHTML = U.empty('该筛选下暂无任务。点上方"生成清单"。'); return; }
-      el.innerHTML = list.map(function (t) {
+      var host = root.querySelector('#tk-list');
+      host.innerHTML = '';
+      if (!list.length) { host.innerHTML = U.empty('该筛选下暂无任务。点上方"生成清单"。'); return; }
+      var KIND = { must: '必做', suggest: '建议', generated: '生成' }, ST = { todo: '待办', done: '完成', deferred: '延期' };
+      list.forEach(function (t) {
         var r = t.ruleId ? S.getRule(t.ruleId) : null;
-        return '<div class="task kind-' + U.esc(t.kind) + (t.status === 'done' ? ' done' : '') + '"><div style="flex:1"><div class="task-title">' + U.esc(t.title) + '</div>' +
-          '<div class="task-meta"><span>' + U.esc({ must: '必做', suggest: '建议', generated: '生成' }[t.kind] || t.kind) + '</span><span>截止 ' + U.esc(t.due || '未提供') + '</span><span>预计 ' + U.esc(t.estHours) + 'h</span><span>状态 ' + U.esc({ todo: '待办', done: '完成', deferred: '延期' }[t.status] || t.status) + '</span>' +
-          (r ? '<button class="btn btn-sm btn-ghost" data-source="' + U.esc(r.sourceId) + '" style="padding:0 6px">规则依据</button>' : '') +
-          (t.sourceNote ? '<span class="muted">' + U.esc(t.sourceNote) + '</span>' : '') + '</div></div>' +
-          '<div class="task-actions">' + (t.status !== 'done' ? '<button class="btn btn-sm" data-done="' + U.esc(t.id) + '">完成</button>' : '') +
-          '<button class="btn btn-sm btn-ghost" data-defer="' + U.esc(t.id) + '">延期</button><button class="btn btn-sm btn-ghost" data-edit="' + U.esc(t.id) + '">调整</button><button class="btn btn-sm btn-ghost" data-del="' + U.esc(t.id) + '">删</button></div></div>';
-      }).join('');
-      U.bindSource(el);
-      el.querySelectorAll('[data-done]').forEach(function (b) { b.onclick = function () { S.mutate(function (st) { var t = st.tasks.find(function (x) { return x.id === b.getAttribute('data-done'); }); t.status = 'done'; t.completedAt = S.todayStr(); }); U.toast('已完成', 'ok'); renderList(); }; });
-      el.querySelectorAll('[data-del]').forEach(function (b) { b.onclick = function () { S.mutate(function (st) { S.remove(st.tasks, b.getAttribute('data-del')); }); renderList(); }; });
-      el.querySelectorAll('[data-defer]').forEach(function (b) {
-        b.onclick = function () {
-          var id = b.getAttribute('data-defer');
-          var m = U.modal({ title: '延期任务', body: '<div class="field"><label>新截止日期（YYYY-MM-DD，留空=未提供）</label><input id="df-date" placeholder="YYYY-MM-DD"></div>', actions: [{ label: '取消', cls: 'btn-ghost' }, { label: '延期', cls: 'btn-ink', onClick: function (ov) { var v = ov.querySelector('#df-date').value.trim(); if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { U.toast('日期格式非法', 'err'); return; } S.mutate(function (st) { var t = st.tasks.find(function (x) { return x.id === id; }); t.status = 'deferred'; t.due = v || null; }); renderList(); } }] });
+        var card = el('div', 'task kind-' + t.kind + (t.status === 'done' ? ' done' : ''));
+        var main = el('div'); main.style.flex = '1';
+        main.appendChild(el('div', 'task-title', t.title));
+        var meta = el('div', 'task-meta');
+        [KIND[t.kind] || t.kind, '截止 ' + (t.due || '未提供'), '预计 ' + t.estHours + 'h', '状态 ' + (ST[t.status] || t.status)].forEach(function (x) { meta.appendChild(el('span', null, x)); });
+        if (r) {
+          var rb = el('button', 'btn btn-sm btn-ghost', '规则依据'); rb.style.padding = '0 6px';
+          rb.setAttribute('data-source', r.sourceId || ''); meta.appendChild(rb);
         }
+        if (t.sourceNote) meta.appendChild(el('span', 'muted', t.sourceNote));
+        main.appendChild(meta); card.appendChild(main);
+        var actions = el('div', 'task-actions');
+        function act(label, fn) { var b = el('button', 'btn btn-sm' + (label === '完成' ? '' : ' btn-ghost'), label); b.onclick = fn; actions.appendChild(b); }
+        if (t.status !== 'done') act('完成', function () { S.commit(function (st) { var x = st.tasks.find(function (y) { return y.id === t.id; }); x.status = 'done'; x.completedAt = S.todayStr(); }, '已完成'); renderList(); });
+        act('延期', function () {
+          U.modal({ title: '延期任务', body: '<div class="field"><label>新截止日期（YYYY-MM-DD，留空=未提供）</label><input id="df-date" placeholder="YYYY-MM-DD"></div>', actions: [{ label: '取消', cls: 'btn-ghost' }, { label: '延期', cls: 'btn-ink', onClick: function (ov) { var v = ov.querySelector('#df-date').value.trim(); if (v && !S.parseDate(v)) { U.toast('日期非法或不存在（YYYY-MM-DD）', 'err'); return; } S.commit(function (st) { var x = st.tasks.find(function (y) { return y.id === t.id; }); x.status = 'deferred'; x.due = v || null; }, '已延期'); renderList(); } }] });
+        });
+        act('调整', function () {
+          U.modal({ title: '调整任务', body: '<div class="field"><label>标题</label><input id="ed-title" value="' + U.esc(t.title) + '"></div><div class="field-row"><div class="field"><label>预计小时</label><input id="ed-est" type="number" min="0" value="' + U.esc(t.estHours) + '"></div><div class="field"><label>截止</label><input id="ed-due" value="' + U.esc(t.due || '') + '" placeholder="未提供"></div></div>', actions: [{ label: '取消', cls: 'btn-ghost' }, { label: '保存', cls: 'btn-ink', onClick: function (ov) { var due = ov.querySelector('#ed-due').value.trim(); if (due && !S.parseDate(due)) { U.toast('日期非法或不存在（YYYY-MM-DD）', 'err'); return; } S.commit(function (st) { var x = st.tasks.find(function (y) { return y.id === t.id; }); x.title = ov.querySelector('#ed-title').value.trim() || x.title; x.estHours = Math.max(0, +ov.querySelector('#ed-est').value || 0); x.due = due || null; if (x.status === 'deferred') x.status = 'todo'; }, '已调整'); renderList(); } }] });
+        });
+        act('删', function () { S.commit(function (st) { S.remove(st.tasks, t.id); }, '已删除'); renderList(); });
+        card.appendChild(actions); host.appendChild(card);
       });
-      el.querySelectorAll('[data-edit]').forEach(function (b) {
-        b.onclick = function () {
-          var id = b.getAttribute('data-edit'), t = S.state.tasks.find(function (x) { return x.id === id; });
-          var m = U.modal({ title: '调整任务', body: '<div class="field"><label>标题</label><input id="ed-title" value="' + U.esc(t.title) + '"></div><div class="field-row"><div class="field"><label>预计小时</label><input id="ed-est" type="number" value="' + t.estHours + '"></div><div class="field"><label>截止</label><input id="ed-due" value="' + U.esc(t.due || '') + '" placeholder="未提供"></div></div>', actions: [{ label: '取消', cls: 'btn-ghost' }, { label: '保存', cls: 'btn-ink', onClick: function (ov) { var due = ov.querySelector('#ed-due').value.trim(); if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) { U.toast('日期格式非法', 'err'); return; } S.mutate(function (st) { var x = st.tasks.find(function (y) { return y.id === id; }); x.title = ov.querySelector('#ed-title').value.trim() || x.title; x.estHours = +ov.querySelector('#ed-est').value || x.estHours; x.due = due || null; if (x.status === 'deferred') x.status = 'todo'; }); renderList(); } }] });
-        }
-      });
+      U.bindSource(host);
     }
     renderList();
   }

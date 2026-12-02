@@ -9,7 +9,7 @@ UC.views.console = {
         '<div class="panel" style="text-align:center;padding:34px"><h2>开始使用</h2><p class="muted">评委可直接载入体验档案（大三·电子信息·目标考研，含课表/任务/本校规则示例/培养方案片段，均为演示数据，日期相对今天动态生成）。</p>' +
         '<div class="btn-row" style="justify-content:center"><button class="btn btn-seal" id="c-demo">一键载入体验档案</button><button class="btn btn-ink" id="c-new">手动建档</button></div></div>' +
         '<div class="panel"><h2>三条边界</h2><ul class="muted" style="margin:0;padding-left:20px"><li>不承诺知道所有学校规定；只承诺有校规后不乱猜，并指出缺什么。</li><li>不做法律 / 升学 / 心理诊断。</li><li>首版不爬取、不建大库，档案只存本地。</li></ul></div>';
-      root.querySelector('#c-demo').onclick = function () { S.loadDemo(); U.toast('体验档案已载入', 'ok'); };
+      root.querySelector('#c-demo').onclick = function () { if (S.loadDemo()) U.toast('体验档案已载入', 'ok'); };
       root.querySelector('#c-new').onclick = U.profileModal;
       return;
     }
@@ -37,9 +37,7 @@ UC.views.console = {
       var ka = a.kind === 'must' ? 0 : 1, kc = c.kind === 'must' ? 0 : 1;
       if (a.due && c.due) return a.due < c.due ? -1 : 1; if (a.due) return -1; if (c.due) return 1; return ka - kc;
     }).slice(0, 3);
-    var three = '<div class="panel"><h2>本周只做三件事</h2>' + (todos.length ? todos.map(function (t) {
-      return '<div class="task kind-' + U.esc(t.kind) + '"><div><div class="task-title">' + U.esc(t.title) + '</div><div class="task-meta"><span>' + (t.due ? '截止 ' + U.esc(t.due) : '截止未提供') + '</span><span>预计 ' + U.esc(t.estHours) + 'h</span>' + (t.ruleId ? '<span>绑定规则</span>' : '') + '</div></div><div class="task-actions"><button class="btn btn-sm" data-done="' + U.esc(t.id) + '">完成</button></div></div>';
-    }).join('') : U.empty('暂无待办。去「任务闭环」生成本学期清单。')) + '</div>';
+    var three = '<div class="panel"><h2>本周只做三件事</h2><div id="c-three"></div></div>';
 
     var done = S.state.tasks.filter(function (t) { return t.status === 'done'; }).length, total = S.state.tasks.length;
     var pct = total ? Math.round(done / total * 100) : 0;
@@ -50,8 +48,18 @@ UC.views.console = {
       (p.demo ? U.banner('warn', '当前为<b>演示数据</b>（演示大学·大三·电子信息·考研，日期相对今天动态生成）。可在设置中一键清空，换成你的真实档案。') : '') +
       ledger + '<div class="cols" style="margin-top:12px">' + brief + three + '</div>' + progress;
 
-    root.querySelectorAll('[data-done]').forEach(function (btn) {
-      btn.onclick = function () { S.mutate(function (st) { var t = st.tasks.find(function (x) { return x.id === btn.getAttribute('data-done'); }); if (t) { t.status = 'done'; t.completedAt = S.todayStr(); } }); U.toast('已完成', 'ok'); };
+    var host = root.querySelector('#c-three');
+    if (!todos.length) host.innerHTML = U.empty('暂无待办。去「任务闭环」生成本学期清单。');
+    else todos.forEach(function (t) {
+      var card = U.el('div', 'task kind-' + t.kind);
+      var main = U.el('div');
+      main.appendChild(U.el('div', 'task-title', t.title));
+      var meta = U.el('div', 'task-meta');
+      [t.due ? '截止 ' + t.due : '截止未提供', '预计 ' + t.estHours + 'h', t.ruleId ? '绑定规则' : ''].forEach(function (x) { if (x) meta.appendChild(U.el('span', null, x)); });
+      main.appendChild(meta); card.appendChild(main);
+      var actions = U.el('div', 'task-actions'); var doneBtn = U.el('button', 'btn btn-sm', '完成');
+      doneBtn.onclick = function () { S.commit(function (st) { var x = st.tasks.find(function (y) { return y.id === t.id; }); if (x) { x.status = 'done'; x.completedAt = S.todayStr(); } }, '已完成'); };
+      actions.appendChild(doneBtn); card.appendChild(actions); host.appendChild(card);
     });
     [['c-tasks', 'tasks'], ['c-rules', 'rules'], ['c-schedule', 'schedule'], ['c-budget', 'budget']].forEach(function (pair) {
       var e = root.querySelector('#' + pair[0]); if (e) e.onclick = function () { U.switchView(pair[1]); };

@@ -144,7 +144,7 @@ UC.tests = (function () {
     });
     t('回归·考试计划含今天且排除过期', function () {
       var plan = E.examPlan([{ name: '过期', date: S.todayStr(new Date(Date.now() - 86400000)), mastery: 2 }, { name: '未来', date: S.todayStr(new Date(Date.now() + 3 * 86400000)), mastery: 2 }], 4);
-      return { pass: plan.excluded.indexOf('过期') >= 0 && plan.days.length > 0 && plan.days[0].date === S.todayStr(), detail: 'excluded=' + plan.excluded.join(',') + ' first=' + (plan.days[0] && plan.days[0].date) };
+      return { pass: plan.excluded.some(function (x) { return x.indexOf('过期') >= 0; }) && plan.days.length > 0 && plan.days[0].date === S.todayStr(), detail: 'excluded=' + plan.excluded.join(',') + ' first=' + (plan.days[0] && plan.days[0].date) };
     });
     t('回归·freeBlocks 空节次表不抛错', function () {
       var old = S.state.settings.periodMap;
@@ -152,6 +152,56 @@ UC.tests = (function () {
       var fb = E.freeBlocks(1, 1, 90);
       S.mutate(function (st) { st.settings.periodMap = old; });
       return { pass: Array.isArray(fb) && fb.length === 0, detail: 'len=' + fb.length };
+    });
+
+    /* ===== 双复测残留回归 ===== */
+    t('回归·导入 examSubjects/decision 非法被拒绝', function () {
+      var bad = { version: 1, events: [], tasks: [], rules: [], sources: [], examSubjects: [{ name: '<img src=x onerror=1>', date: '2026-02-30', mastery: 9 }], examDaily: 99, decision: { weights: { time: 999 } } };
+      var errs = S.validateImport(bad);
+      return { pass: errs.some(function (e) { return /examSubjects\[0\]\.date/.test(e); }) && errs.some(function (e) { return /mastery/.test(e); }) && errs.some(function (e) { return /examDaily/.test(e); }) && errs.some(function (e) { return /decision\.weights/.test(e); }), detail: errs.length + ' 项拦截' };
+    });
+    t('回归·generateTasks 今天截止的规则与事件仍生成', function () {
+      S.clearAll();
+      S.mutate(function (st) {
+        st.profile = { semesterStart: S.todayStr(new Date(Date.now() - 28 * 86400000)), semesterWeeks: 18, sleepHours: 7, lifeHours: 10, targets: [], fixedTasks: [], creditsRequired: {}, creditsEarned: {}, gpaCourses: [] };
+        S.addRule({ id: 'todayR', item: '今日截止事项', audience: '全体本科生', conditions: ['排名前10%'], materials: ['申请表'], deadline: S.todayStr(), status: 'confirmed', confidence: 'high' });
+        S.addEvent({ id: 'todayE', type: 'application', title: '今日申请', date: S.todayStr(), prepHours: 2 });
+      });
+      var g = E.generateTasks();
+      var hasRule = g.tasks.some(function (t) { return /今日截止事项/.test(t.title); });
+      var hasEv = g.tasks.some(function (t) { return /今日申请/.test(t.title); });
+      S.clearAll(); S.loadDemo();
+      return { pass: !g.blocked && hasRule && hasEv, detail: 'rule=' + hasRule + ' event=' + hasEv };
+    });
+    t('回归·examPlan 非法日期排除不静默排7天', function () {
+      var plan = E.examPlan([{ name: '坏日期', date: '2026-02-30', mastery: 2 }, { name: '好日期', date: S.todayStr(new Date(Date.now() + 4 * 86400000)), mastery: 2 }], 4);
+      return { pass: plan.excluded.some(function (x) { return /坏日期/.test(x) && /非法/.test(x); }) && plan.subjects.every(function (s) { return s.name === '好日期'; }), detail: plan.excluded.join('|') };
+    });
+    t('回归·validateTimetableJSON w2>30/非整数拒绝', function () {
+      var e1 = P.validateTimetableJSON([{ title: 'x', day: 1, p1: 1, p2: 2, w1: 1, w2: 31 }]);
+      var e2 = P.validateTimetableJSON([{ title: 'x', day: 1, p1: 1, p2: 2, w1: 1, w2: 3.5 }]);
+      var ok = P.validateTimetableJSON([{ title: 'x', day: 1, p1: 1, p2: 2, w1: 1, w2: 16 }]);
+      return { pass: e1.length > 0 && e2.length > 0 && ok.length === 0, detail: 'e1=' + e1.length + ' e2=' + e2.length };
+    });
+    t('回归·courseActive week=0 不活跃', function () { return { pass: E.courseActive({ type: 'course', w1: 1, w2: 16 }, 0) === false && E.courseActive({ type: 'course', w1: 1, w2: 16 }, 5) === true, detail: 'ok' }; });
+    t('回归·available=0 延长周期文案明确不可用', function () {
+      var oldS = S.state.profile.sleepHours, oldL = S.state.profile.lifeHours;
+      S.mutate(function (st) { st.profile.sleepHours = 24; st.profile.lifeHours = 168; });
+      var b = E.budget();
+      var ext = b.adjustments.find(function (a) { return a.id === 'extend'; });
+      S.mutate(function (st) { st.profile.sleepHours = oldS; st.profile.lifeHours = oldL; });
+      return { pass: ext && /无法仅靠延长周期解决/.test(ext.desc) && !/多 0 周/.test(ext.desc), detail: ext && ext.desc.slice(0, 30) };
+    });
+    t('回归·案例计数=裁判文书1+法院发布6+权威媒体3，C4标失效', function () {
+      var doc = D.rentalCases.filter(function (c) { return c.evidence === '裁判文书'; }).length;
+      var court = D.rentalCases.filter(function (c) { return c.evidence === '法院发布案例'; }).length;
+      var media = D.rentalCases.filter(function (c) { return c.evidence === '媒体报道'; }).length;
+      var c4 = D.rentalCases.find(function (c) { return c.id === 'C4'; });
+      return { pass: doc === 1 && court === 6 && media === 3 && c4 && c4.linkDead === true, detail: doc + '/' + court + '/' + media + ' C4dead=' + (c4 && c4.linkDead) };
+    });
+    t('回归·用户粘贴来源 grade=U（非B）可导入', function () {
+      var o = { version: 1, events: [], tasks: [], rules: [], sources: [{ id: 'u1', kind: 'school', grade: 'U', url: null }] };
+      return { pass: S.validateImport(o).length === 0, detail: 'U 合法' };
     });
     return R;
   }

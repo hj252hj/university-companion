@@ -38,15 +38,15 @@ UC.views.schedule = {
           (items.length ? '<table class="ledger-table"><tr><th>星期</th><th>节次</th><th>周次</th><th>课程</th><th>地点</th></tr>' + items.map(function (it) { return '<tr><td>' + U.esc(E.dayName(it.day)) + '</td><td class="n">' + U.esc(it.p1) + '–' + U.esc(it.p2) + '</td><td class="n">' + U.esc(it.w1) + '–' + U.esc(it.w2) + (it.weekWarn ? '（默认·待确认）' : '') + '</td><td>' + U.esc(it.title) + '</td><td>' + U.esc(it.location || '—') + '</td></tr>'; }).join('') + '</table><div class="btn-row"><button class="btn btn-ink" id="tt-ok">确认写入 ' + items.length + ' 门课</button><button class="btn btn-ghost" id="tt-no">放弃</button></div>' : U.empty('没有可写入的课程。解析失败请用手动录入。'));
         prev.innerHTML = html;
         var ok = prev.querySelector('#tt-ok'); if (ok) ok.onclick = function () {
-          S.mutate(function (st) { items.forEach(function (it) { S.addEvent({ type: 'course', title: it.title, day: it.day, p1: it.p1, p2: it.p2, w1: it.w1, w2: it.w2, location: it.location }); }); });
-          prev.innerHTML = ''; root.querySelector('#tt-text').value = ''; U.toast('已写入 ' + items.length + ' 门课', 'ok'); UC.views.schedule.render(root); U.bindSource(root);
+          if (S.mutate(function (st) { items.forEach(function (it) { S.addEvent({ type: 'course', title: it.title, day: it.day, p1: it.p1, p2: it.p2, w1: it.w1, w2: it.w2, location: it.location }); }); })) U.toast('已写入 ' + items.length + ' 门课', 'ok');
+          prev.innerHTML = ''; root.querySelector('#tt-text').value = ''; UC.views.schedule.render(root); U.bindSource(root);
         };
         var no = prev.querySelector('#tt-no'); if (no) no.onclick = function () { prev.innerHTML = ''; };
       };
       if (UC.model.enabled()) {
         prev.innerHTML = U.banner('info', '解析中…');
         UC.model.call('timetable', text, UC.model.sanitize(p)).then(function (res) {
-          if (!res.fallback && Array.isArray(res.data) && !P.validateTimetableJSON(res.data).length) show(res.data, [], [], '模型解析 + 程序校验');
+          if (!res.fallback && Array.isArray(res.data) && !P.validateTimetableJSON(res.data).length) show(res.data, [], [], '模型解析 + 程序校验' + (res.truncated ? '（输入超6000字已截断）' : ''));
           else show(local.items, local.errors, local.unparsed, '本地解析' + (res.fallback ? '（' + res.reason + '）' : '（模型输出未通过校验）'));
         });
       } else show(local.items, local.errors, local.unparsed, '本地解析（未启用模型）');
@@ -56,7 +56,7 @@ UC.views.schedule = {
       var it = { title: g('title').trim(), day: +g('day'), p1: +g('p1'), p2: +g('p2'), w1: +g('w1'), w2: +g('w2'), location: g('loc').trim() };
       var errs = P.validateTimetableJSON([it]);
       if (!it.title || errs.length) { U.toast('录入非法：' + (errs.join('；') || '缺课程名'), 'err'); return; }
-      S.mutate(function (st) { S.addEvent(Object.assign({ type: 'course' }, it)); }); U.toast('课程已写入', 'ok'); UC.views.schedule.render(root);
+      if (S.mutate(function (st) { S.addEvent(Object.assign({ type: 'course' }, it)); })) U.toast('课程已写入', 'ok'); UC.views.schedule.render(root);
     };
     root.querySelector('#ev-add').onclick = function () {
       var g = function (id) { return root.querySelector('#ev-' + id).value.trim(); };
@@ -91,12 +91,23 @@ UC.views.schedule = {
     root.querySelector('#tt-free').innerHTML = freeHtml || U.empty('本周无≥90分钟整块空窗。');
 
     var evs = S.state.events.filter(function (e) { return e.type !== 'course'; }).sort(function (a, b) { return (a.date || '') < (b.date || '') ? -1 : 1; });
-    root.querySelector('#ev-list').innerHTML = evs.length ? '<table class="ledger-table"><tr><th>标题</th><th>类型</th><th>日期</th><th>倒计时</th><th>准备</th><th></th></tr>' + evs.map(function (e) {
-      var d = S.parseDate(e.date), diff = d ? Math.ceil((d - new Date()) / 86400000) : null;
-      var cd = diff == null ? '—' : (diff < 0 ? '已过' : diff + ' 天');
-      return '<tr><td>' + U.esc(e.title) + '</td><td>' + U.esc({ exam: '考试', deadline: '死线', application: '申请' }[e.type] || e.type) + '</td><td class="n">' + U.esc(e.date) + (e.time ? ' ' + U.esc(e.time) : '') + '</td><td class="n">' + U.esc(cd) + '</td><td class="n">' + (e.prepHours ? U.esc(e.prepHours) + 'h' : '—') + '</td><td><button class="btn btn-sm btn-ghost" data-evdel="' + U.esc(e.id) + '">删</button></td></tr>';
-    }).join('') + '</table>' : U.empty('暂无考试/死线/申请事件。');
-    root.querySelectorAll('[data-evdel]').forEach(function (b) { b.onclick = function () { S.mutate(function (st) { S.remove(st.events, b.getAttribute('data-evdel')); }); UC.views.schedule.render(root); }; });
+    var evHost = root.querySelector('#ev-list'); evHost.innerHTML = '';
+    if (!evs.length) { evHost.innerHTML = U.empty('暂无考试/死线/申请事件。'); }
+    else {
+      var tbl = U.el('table', 'ledger-table');
+      var headRow = U.el('tr'); ['标题', '类型', '日期', '倒计时', '准备', ''].forEach(function (h) { headRow.appendChild(U.el('th', null, h)); }); tbl.appendChild(headRow);
+      var TYPE = { exam: '考试', deadline: '死线', application: '申请' };
+      evs.forEach(function (e) {
+        var d = S.parseDate(e.date), diff = d ? Math.ceil((d - new Date()) / 86400000) : null;
+        var cd = diff == null ? '—' : (diff < 0 ? '已过' : diff + ' 天');
+        var tr = U.el('tr');
+        [U.el('td', null, e.title), U.el('td', null, TYPE[e.type] || e.type), U.el('td', 'n', e.date + (e.time ? ' ' + e.time : '')), U.el('td', 'n', cd), U.el('td', 'n', e.prepHours ? e.prepHours + 'h' : '—')].forEach(function (c) { tr.appendChild(c); });
+        var delTd = U.el('td'); var delBtn = U.el('button', 'btn btn-sm btn-ghost', '删');
+        delBtn.onclick = function () { S.commit(function (st) { S.remove(st.events, e.id); }, '已删除'); UC.views.schedule.render(root); };
+        delTd.appendChild(delBtn); tr.appendChild(delTd); tbl.appendChild(tr);
+      });
+      evHost.appendChild(tbl);
+    }
     U.bindSource(root);
   }
 };

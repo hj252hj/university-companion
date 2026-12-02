@@ -32,7 +32,7 @@ UC.engine = (function () {
     var end = new Date(start.getTime() + (profile.semesterWeeks || 18) * 7 * 86400000);
     return Math.max(0, Math.ceil((end - today) / (7 * 86400000)));
   }
-  function courseActive(ev, week) { return ev.type === 'course' && (!week || (ev.w1 <= week && week <= ev.w2)); }
+  function courseActive(ev, week) { return ev.type === 'course' && week !== 0 && (!week || (ev.w1 <= week && week <= ev.w2)); }
   /* 跨午夜节次（23:00–01:00）按跨天计算 */
   function courseMinutes(ev, map) {
     map = map || pm();
@@ -149,8 +149,12 @@ UC.engine = (function () {
       for (var i = 0; i < sorted.length && sum > available; i++) { drop.push(sorted[i]); sum -= nonNeg(sorted[i].hoursPerWeek); }
       adjustments.push({ id: 'defer', name: '暂缓目标', desc: '暂缓优先级最低的 ' + drop.length + ' 项（' + drop.map(function (d) { return d.name; }).join('、') + '），释放 ' + (planned - sum).toFixed(1) + 'h/周', drop: drop.map(function (d) { return d.id; }) });
       var wr = weeksRemaining(p, today) || 1;
-      var totalNeed = planned * wr, needWeeks = available > 0 ? Math.ceil(totalNeed / available) : wr;
-      adjustments.push({ id: 'extend', name: '延长周期（摊薄每周投入）', desc: '总投入 ' + totalNeed.toFixed(0) + 'h 摊到 ' + needWeeks + ' 周（比本学期剩余 ' + wr + ' 周多 ' + Math.max(0, needWeeks - wr) + ' 周），每周投入降至 ' + available.toFixed(1) + 'h', extraWeeks: Math.max(0, needWeeks - wr), weeklyTo: available });
+      if (available <= 0) {
+        adjustments.push({ id: 'extend', name: '延长周期（不可用）', desc: '当前可用 0h/周，无法仅靠延长周期解决，请先释放时间或暂缓目标', extraWeeks: 0, weeklyTo: 0, disabled: true });
+      } else {
+        var totalNeed = planned * wr, needWeeks = Math.ceil(totalNeed / available);
+        adjustments.push({ id: 'extend', name: '延长周期（摊薄每周投入）', desc: '总投入 ' + totalNeed.toFixed(0) + 'h 摊到 ' + needWeeks + ' 周（比本学期剩余 ' + wr + ' 周多 ' + Math.max(0, needWeeks - wr) + ' 周），每周投入降至 ' + available.toFixed(1) + 'h', extraWeeks: Math.max(0, needWeeks - wr), weeklyTo: available });
+      }
     }
     return { total: total, sleep: sleep, course: course, fixed: fixed, life: life, available: available, planned: planned, util: util, state: state, week: week, adjustments: adjustments, remaining: Math.max(0, available - planned) };
   }
@@ -234,10 +238,11 @@ UC.engine = (function () {
     var excluded = [];
     var subs = (subjects || []).map(function (s) {
       var d = S.parseDate(s.date);
-      var days = d ? Math.ceil((d - today) / 86400000) : 7;
-      return { name: s.name, date: s.date, days: days, mastery: Math.max(1, Math.min(5, +s.mastery || 3)), need: 0, perDay: 0, left: 0, past: days <= 0 };
+      var invalid = !d; /* 非法日期排除，不静默按7天排 */
+      var days = d ? Math.ceil((d - today) / 86400000) : 0;
+      return { name: s.name, date: s.date, days: days, mastery: Math.max(1, Math.min(5, +s.mastery || 3)), need: 0, perDay: 0, left: 0, past: d ? days <= 0 : false, invalid: invalid };
     });
-    subs = subs.filter(function (s) { if (s.past) { excluded.push(s.name); return false; } return true; });
+    subs = subs.filter(function (s) { if (s.invalid || s.past) { excluded.push(s.name + (s.invalid ? '（日期非法）' : '（已过期）')); return false; } return true; });
     subs.forEach(function (s) { s.need = (6 - s.mastery) * 4; s.perDay = s.need / s.days; s.left = s.need; });
     subs.sort(function (a, b) { return a.days - b.days || a.mastery - b.mastery; });
     if (!subs.length) return { days: [], subjects: [], excluded: excluded, horizon: 0 };
@@ -275,6 +280,7 @@ UC.engine = (function () {
   /* 任务生成：滤除已过周次；总耗时纳入容量闸门 */
   function generateTasks(today) {
     today = today || new Date();
+    var todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()); /* 当天00:00，今天截止也算未过期 */
     var b = budget(today);
     var p = st().profile; if (!p) return { blocked: true, reason: '尚未建档', adjustments: [] };
     var out = [], existing = {};
@@ -285,7 +291,7 @@ UC.engine = (function () {
     (D.checklists[p.grade] || []).forEach(function (item) {
       if (item.goal && item.goal !== p.goal) return;
       var due = weekDate(item.dueWeek);
-      if (due && S.parseDate(due) && S.parseDate(due) < new Date(today.getFullYear(), today.getMonth(), today.getDate())) return; /* 滤除已过周次 */
+      if (due && S.parseDate(due) && S.parseDate(due) < todayStart) return; /* 滤除已过周次 */
       push({ title: item.title, kind: item.goal === p.goal ? 'must' : item.kind, estHours: item.estHours, due: due, prereqs: [], sourceNote: '学期清单静态模板（编者整理，非校规）' });
     });
     st().rules.forEach(function (r) {
@@ -293,11 +299,11 @@ UC.engine = (function () {
       if (r.status === 'conflict') push({ title: '确认最新版：' + r.item + '（两版不一致）', kind: 'generated', estHours: 0.5, due: null, prereqs: [], ruleId: r.id, sourceNote: '规则冲突' });
       if (r.status === 'confirmed' && r.deadline && (r.materials || []).length) {
         var dl = S.parseDate(r.deadline);
-        if (dl && dl >= today) push({ title: '准备材料：' + r.item, kind: 'generated', estHours: Math.max(1, Math.round(r.materials.length * 0.75)), due: S.todayStr(new Date(dl.getTime() - 2 * 86400000)), prereqs: [], ruleId: r.id, sourceNote: '本校规则材料清单' });
+        if (dl && dl >= todayStart) push({ title: '准备材料：' + r.item, kind: 'generated', estHours: Math.max(1, Math.round(r.materials.length * 0.75)), due: S.todayStr(new Date(dl.getTime() - 2 * 86400000)), prereqs: [], ruleId: r.id, sourceNote: '本校规则材料清单' });
       }
     });
     st().events.forEach(function (ev) {
-      var d = S.parseDate(ev.date); if (!d || d < today) return;
+      var d = S.parseDate(ev.date); if (!d || d < todayStart) return; /* 今天截止的事件仍生成 */
       if (ev.type === 'exam') push({ title: '复习：' + ev.title, kind: 'generated', estHours: 8, due: S.todayStr(new Date(d.getTime() - 2 * 86400000)), prereqs: [], sourceNote: '考试事件' });
       if ((ev.type === 'application' || ev.type === 'deadline') && ev.prepHours) push({ title: '准备：' + ev.title, kind: 'generated', estHours: ev.prepHours, due: S.todayStr(new Date(d.getTime() - 86400000)), prereqs: [], ruleId: ev.ruleId || null, sourceNote: '材料准备提前量 ' + ev.prepHours + 'h' });
     });

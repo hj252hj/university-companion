@@ -87,6 +87,12 @@ UC.store = (function () {
   }
 
   function mutate(fn) { fn(state); return save(); }
+  /* 统一提交入口：修改→保存→成功才提示；失败仅 save 内部报错 */
+  function commit(fn, okMsg) {
+    var ok = mutate(fn);
+    if (ok && okMsg && UC.ui) UC.ui.toast(okMsg, 'ok');
+    return ok;
+  }
 
   function loadDemo() {
     var d = UC.data.buildDemo ? UC.data.buildDemo() : clone(UC.data.demo);
@@ -99,13 +105,13 @@ UC.store = (function () {
     state.sources = clone(UC.data.nationalSources);
     d.sources.forEach(function (s) { state.sources.push(s); });
     state.meta.demoLoaded = true;
-    save();
+    return save();
   }
 
   function clearAll() {
     try { localStorage.removeItem(KEY); localStorage.removeItem(CACHE_KEY); localStorage.removeItem(USAGE_KEY); } catch (e) {}
     state = defaultState();
-    save();
+    return save();
   }
 
   /* 导出剔除 API key */
@@ -170,13 +176,39 @@ UC.store = (function () {
     });
     (o.sources || []).forEach(function (s, i) {
       if (!idOk(s.id)) errs.push('sources[' + i + '].id 非法');
-      if (['A', 'B', 'C', 'D'].indexOf(s.grade) < 0) errs.push('sources[' + i + '].grade 非法');
+      if (['A', 'B', 'C', 'D', 'U'].indexOf(s.grade) < 0) errs.push('sources[' + i + '].grade 非法');
       if (['national', 'school', 'experience'].indexOf(s.kind) < 0) errs.push('sources[' + i + '].kind 非法');
       if (s.url != null && !/^https?:\/\//.test(s.url)) errs.push('sources[' + i + '].url 仅允许 http/https');
     });
     if (o.settings && o.settings.periodMap) {
       if (!Array.isArray(o.settings.periodMap)) errs.push('periodMap 应为数组');
       else o.settings.periodMap.forEach(function (pm, i) { if (!num(pm.p, 1, 14) || !isTime(pm.s) || !isTime(pm.e)) errs.push('periodMap[' + i + '] 非法'); });
+    }
+    /* 考试周/决策表等扩展状态：schema 校验，防导入 XSS 向量 */
+    if (o.examSubjects != null) {
+      if (!Array.isArray(o.examSubjects)) errs.push('examSubjects 应为数组');
+      else o.examSubjects.forEach(function (s, i) {
+        if (!str(s.name)) errs.push('examSubjects[' + i + '].name 应为字符串');
+        if (!isDate(s.date)) errs.push('examSubjects[' + i + '].date 非法');
+        if (!num(s.mastery, 1, 5)) errs.push('examSubjects[' + i + '].mastery 应 1–5');
+      });
+    }
+    if (o.examDaily != null && !num(o.examDaily, 0, 24)) errs.push('examDaily 应 0–24');
+    if (o.decision != null) {
+      if (typeof o.decision !== 'object') errs.push('decision 类型非法');
+      else {
+        if (o.decision.weights != null) {
+          if (typeof o.decision.weights !== 'object') errs.push('decision.weights 类型非法');
+          else Object.keys(o.decision.weights).forEach(function (k) { if (!num(o.decision.weights[k], 0, 100)) errs.push('decision.weights.' + k + ' 应 0–100'); });
+        }
+        if (o.decision.options != null) {
+          if (!Array.isArray(o.decision.options)) errs.push('decision.options 应为数组');
+          else o.decision.options.forEach(function (opt, i) {
+            if (!str(opt.name)) errs.push('decision.options[' + i + '].name 应为字符串');
+            if (opt.scores != null && typeof opt.scores === 'object') Object.keys(opt.scores).forEach(function (k) { if (!num(opt.scores[k], 1, 5)) errs.push('decision.options[' + i + '].scores.' + k + ' 应 1–5'); });
+          });
+        }
+      }
     }
     return errs;
   }
@@ -204,7 +236,7 @@ UC.store = (function () {
 
   return {
     KEY: KEY, get state() { return state; }, uid: uid, todayStr: todayStr, parseDate: parseDate, daysInMonth: daysInMonth, clone: clone,
-    load: load, save: save, mutate: mutate, persistenceCheck: persistenceCheck,
+    load: load, save: save, mutate: mutate, commit: commit, persistenceCheck: persistenceCheck,
     loadDemo: loadDemo, clearAll: clearAll, exportJSON: exportJSON, importJSON: importJSON, validateImport: validateImport,
     getSource: getSource, getRule: getRule, addSource: addSource, addRule: addRule, addEvent: addEvent, addTask: addTask, remove: remove
   };

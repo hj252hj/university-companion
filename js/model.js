@@ -49,10 +49,12 @@ UC.model = (function () {
     var cap = +s.dailyCap || 30;
     if (usageToday() >= cap) return Promise.resolve({ fallback: true, reason: '今日模型调用已达上限 ' + cap + ' 次，已走本地解析' });
     var payloadText = (text || '').slice(0, 6000);
+    var truncated = (text || '').length > 6000;
     var ck = hash((s.model || 'qwen-plus') + '|' + task + '|' + payloadText + '|' + JSON.stringify(profileSummary || {}));
     var cached = cacheGet(ck);
-    if (cached) return Promise.resolve({ data: cached.v, source: 'cache' });
+    if (cached) return Promise.resolve({ data: cached.v, source: 'cache' }); /* 缓存命中不计次 */
 
+    bump(); /* 调用发起即计次：成功/失败/非法JSON/空响应均只计 1 次 */
     var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, TIMEOUT);
     var body = {
       model: s.model || 'qwen-plus',
@@ -67,7 +69,6 @@ UC.model = (function () {
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }) /* 超时仍覆盖响应体读取 */
       .then(function (j) {
         clearTimeout(timer);
-        bump(); /* 成功计次 */
         var choice = j.choices && j.choices[0];
         var content = choice && choice.message && choice.message.content;
         if (!content) throw new Error('空响应');
@@ -75,11 +76,10 @@ UC.model = (function () {
         content = content.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
         var data = JSON.parse(content);
         cacheSet(ck, data);
-        return { data: data, source: 'model' };
+        return { data: data, source: 'model', truncated: truncated };
       })
       .catch(function (e) {
         clearTimeout(timer);
-        bump(); /* 失败也计次 */
         return { fallback: true, reason: '模型调用失败（' + (e.name === 'AbortError' ? '超时20s' : e.message) + '），已走本地解析' };
       });
   }

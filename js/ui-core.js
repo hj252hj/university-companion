@@ -4,6 +4,13 @@ UC.views = {};
 UC.ui = (function () {
   var S = UC.store, E = UC.engine, D = UC.data;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  /* DOM 构建助手：textContent 赋值，整类消除 XSS（用于用户可控列表） */
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = String(text);
+    return e;
+  }
   function head(t, d) { return '<div class="view-head"><h1>' + esc(t) + '</h1><p>' + esc(d) + '</p></div>'; }
   function banner(type, html) { return '<div class="banner banner-' + type + '">' + html + '</div>'; }
   function empty(html) { return '<div class="empty">' + html + '</div>'; }
@@ -47,7 +54,7 @@ UC.ui = (function () {
   function sourceModal(id) {
     var s = S.getSource(id);
     if (!s) { toast('来源未找到：' + id, 'err'); return; }
-    var gradeName = { A: 'A · 法律法规/考试机构公告', B: 'B · 学校正式通知', C: 'C · 政府/司法机关普法与报道', D: 'D · 经验材料（仅作可能遇到的情况）' }[s.grade] || s.grade;
+    var gradeName = { A: 'A · 法律法规/考试机构公告', B: 'B · 学校正式通知', C: 'C · 政府/司法机关普法与报道', D: 'D · 经验材料（仅作可能遇到的情况）', U: 'U · 用户提供·未核验（非学校正式通知）' }[s.grade] || s.grade;
     var body = '<div class="rule-meta"><span>分级 <b>' + esc(gradeName) + '</b></span><span>类型 <b>' + esc(s.kind) + '</b></span></div>' +
       '<div class="field"><label>标题</label><div>' + esc(s.title) + '</div></div>' +
       '<div class="field"><label>发布机构</label><div>' + esc(s.org || '未提供') + '</div></div>' +
@@ -82,8 +89,7 @@ UC.ui = (function () {
           np.targets = np.targets || []; np.fixedTasks = np.fixedTasks || [];
           np.creditsRequired = np.creditsRequired || {}; np.creditsEarned = np.creditsEarned || {}; np.gpaCourses = np.gpaCourses || [];
           np.demo = false;
-          S.mutate(function (st) { st.profile = np; });
-          toast('档案已保存', 'ok');
+          if (S.mutate(function (st) { st.profile = np; })) toast('档案已保存', 'ok');
         }
       }]
     });
@@ -101,7 +107,7 @@ UC.ui = (function () {
         (p.demo ? '<span class="chip chip-demo">演示数据</span>' : '') +
         '<button class="btn btn-sm btn-ghost" id="strip-edit">编辑档案</button>';
     }
-    var d = el.querySelector('#strip-demo'); if (d) d.onclick = function () { S.loadDemo(); toast('体验档案已载入（演示数据）', 'ok'); };
+    var d = el.querySelector('#strip-demo'); if (d) d.onclick = function () { if (S.loadDemo()) toast('体验档案已载入（演示数据）', 'ok'); };
     var n = el.querySelector('#strip-new'); if (n) n.onclick = profileModal;
     var e2 = el.querySelector('#strip-edit'); if (e2) e2.onclick = profileModal;
   }
@@ -136,5 +142,5 @@ UC.ui = (function () {
     document.getElementById('main').scrollTop = 0;
   }
 
-  return { esc: esc, head: head, banner: banner, empty: empty, toast: toast, modal: modal, confirmModal: confirmModal, seal: seal, safeUrl: safeUrl, linkHtml: linkHtml, sourceBtn: sourceBtn, bindSource: bindSource, sourceModal: sourceModal, profileModal: profileModal, renderProfileStrip: renderProfileStrip, renderRail: renderRail, switchView: switchView };
+  return { esc: esc, el: el, head: head, banner: banner, empty: empty, toast: toast, modal: modal, confirmModal: confirmModal, seal: seal, safeUrl: safeUrl, linkHtml: linkHtml, sourceBtn: sourceBtn, bindSource: bindSource, sourceModal: sourceModal, profileModal: profileModal, renderProfileStrip: renderProfileStrip, renderRail: renderRail, switchView: switchView };
 })();

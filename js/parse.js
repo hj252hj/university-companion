@@ -169,11 +169,12 @@ UC.parse = (function () {
   }
   function validateTimetableJSON(arr) {
     var errs = [], maxP = (S.state.settings.periodMap || D.periodMapDefault).length;
+    function isInt(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v; }
     if (!Array.isArray(arr)) return ['不是数组'];
     arr.forEach(function (it, i) {
-      if (!(it.day >= 1 && it.day <= 7)) errs.push('第' + (i + 1) + '条星期非法');
-      if (!(it.p1 >= 1 && it.p2 <= maxP && it.p1 <= it.p2)) errs.push('第' + (i + 1) + '条节次非法');
-      if (!(it.w1 >= 1 && it.w2 >= it.w1)) errs.push('第' + (i + 1) + '条周次非法');
+      if (!isInt(it.day) || !(it.day >= 1 && it.day <= 7)) errs.push('第' + (i + 1) + '条星期非法');
+      if (!isInt(it.p1) || !isInt(it.p2) || !(it.p1 >= 1 && it.p2 <= maxP && it.p1 <= it.p2)) errs.push('第' + (i + 1) + '条节次非法');
+      if (!isInt(it.w1) || !isInt(it.w2) || !(it.w1 >= 1 && it.w2 >= it.w1 && it.w2 <= 30)) errs.push('第' + (i + 1) + '条周次非法（须整数且 w2≤30）');
       if (typeof it.title !== 'string' || !it.title) errs.push('第' + (i + 1) + '条缺课程名');
     });
     return errs;

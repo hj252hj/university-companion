@@ -17,7 +17,7 @@ window.UC = window.UC || {};
         var build = function (rule, label) {
           var elig = E.eligibility(rule, p);
           var applicable = !rule.crossCollege;
-          var src = S.addSource({ kind: 'school', grade: 'B', title: rule.item + '（奖学金·用户粘贴）', org: '用户提供·未核验', url: null, date: null, excerpt: rule.excerpt, note: '用户提供·未核验；发布日期以原件为准' });
+          var src = S.addSource({ kind: 'school', grade: 'U', title: rule.item + '（奖学金·用户粘贴）', org: '用户提供·未核验', url: null, date: null, excerpt: rule.excerpt, note: '用户提供·未核验；发布日期以原件为准' });
           var leave = ['提交回执 / 系统截图', '邮件发送记录', '纸质材料签收', '公示名单截图'];
           out.innerHTML = U.banner('ok', '解析来源：' + U.esc(label)) +
             (applicable ? '' : U.banner('error', '<b>按档案筛除</b>：适用对象「' + U.esc(rule.audience) + '」与你的学院「' + U.esc((p && p.college) || '未填') + '」不一致，本项可能不适用，请先确认。')) +
@@ -31,8 +31,7 @@ window.UC = window.UC || {};
             '<div class="btn-row"><button class="btn btn-ink btn-sm" id="sc-task">生成自查任务</button><button class="btn btn-sm btn-ghost" data-source="' + src.id + '">依据文件</button></div></div>';
           U.bindSource(out);
           out.querySelector('#sc-task').onclick = function () {
-            S.mutate(function (st) { S.addTask({ title: '奖学金申请自查：' + rule.item, kind: 'generated', estHours: Math.max(1, rule.materials.length * 0.75), due: rule.deadline, prereqs: [], sourceNote: '奖学金通知（用户粘贴）' }); });
-            U.toast('已生成自查任务', 'ok');
+            if (S.mutate(function (st) { S.addTask({ title: '奖学金申请自查：' + rule.item, kind: 'generated', estHours: Math.max(1, rule.materials.length * 0.75), due: rule.deadline, prereqs: [], sourceNote: '奖学金通知（用户粘贴）' }); })) U.toast('已生成自查任务', 'ok');
           };
         };
         if (UC.model.enabled()) UC.model.call('scholarship', text, UC.model.sanitize(p)).then(function (res) {
@@ -42,7 +41,7 @@ window.UC = window.UC || {};
             ['item', 'audience', 'conditions', 'materials', 'excerpt', 'confidence'].forEach(function (k) { if (res.data[k] !== undefined) m[k] = res.data[k]; });
             if (res.data.deadline !== undefined) { m.deadline = res.data.deadline; m.deadlineText = res.data.deadline || '未提供'; }
             m.status = local.rule.status; m.confirmQuestions = local.rule.confirmQuestions; m.crossCollege = local.rule.crossCollege;
-            build(m, '模型 + 程序校验');
+            build(m, '模型 + 程序校验' + (res.truncated ? '（输入超6000字已截断）' : ''));
           } else build(local.rule, '本地解析');
         });
         else build(local.rule, '本地解析（未启用模型）');
@@ -61,7 +60,7 @@ window.UC = window.UC || {};
         '<div class="cols"><div class="panel"><h2>权重（你设定）</h2><div id="dc-w"></div></div><div class="panel"><h2>选项打分（1–5）</h2><div id="dc-o"></div><div class="field-row" style="margin-top:8px"><div class="field"><label>新选项</label><input id="dc-new"></div></div><div class="btn-row"><button class="btn btn-sm" id="dc-add">添加选项</button></div></div></div>' +
         '<div class="panel"><h2>加权评分</h2><div id="dc-r"></div></div>';
       function renderW() {
-        root.querySelector('#dc-w').innerHTML = CRIT.map(function (c) { return '<div class="decision-weight"><span>' + c.name + (c.negative ? ' <span class="muted">(负向)</span>' : '') + '</span><input type="range" min="0" max="100" value="' + dec.weights[c.id] + '" data-w="' + c.id + '"><span class="n" data-wv="' + c.id + '">' + dec.weights[c.id] + '</span></div>'; }).join('');
+        root.querySelector('#dc-w').innerHTML = CRIT.map(function (c) { return '<div class="decision-weight"><span>' + U.esc(c.name) + (c.negative ? ' <span class="muted">(负向)</span>' : '') + '</span><input type="range" min="0" max="100" value="' + U.esc(dec.weights[c.id]) + '" data-w="' + U.esc(c.id) + '"><span class="n" data-wv="' + U.esc(c.id) + '">' + U.esc(dec.weights[c.id]) + '</span></div>'; }).join('');
         root.querySelectorAll('[data-w]').forEach(function (r) { r.oninput = function () { dec.weights[r.getAttribute('data-w')] = +r.value; root.querySelector('[data-wv="' + r.getAttribute('data-w') + '"]').textContent = r.value; S.save(); renderR(); }; });
       }
       function renderO() {
@@ -117,7 +116,7 @@ window.UC = window.UC || {};
       function caseHtml(c) {
         return '<div class="case-card"><h3>' + U.esc(c.title) + '<span class="ev ev-' + c.evidence + '">' + c.evidence + '</span></h3>' +
           '<p style="margin:4px 0;font-size:13px">' + U.esc(c.what) + '</p><p class="muted" style="margin:2px 0">条款：' + U.esc(c.clause) + '</p><p class="muted" style="margin:2px 0">结果：' + U.esc(c.outcome) + '</p><p class="muted" style="margin:2px 0">改法：' + U.esc(c.fix) + '</p>' +
-          '<div class="case-src"><span class="grade">[' + U.esc(c.grade) + '级]</span> ' + U.esc(c.org) + ' · ' + U.esc(c.date) + (c.caseNo && c.caseNo !== '原文未披露' ? ' · ' + U.esc(c.caseNo) : '') + '<br>适用法版本：' + U.esc(c.lawVersion) + ' · 最后核验：' + U.esc(c.lastVerified) + '<br>结论边界：' + U.esc(c.boundary) + '<br>' + U.linkHtml(c.url, '原始链接') + '</div></div>';
+          '<div class="case-src"><span class="grade">[' + U.esc(c.grade) + '级]</span> ' + U.esc(c.org) + ' · ' + U.esc(c.date) + (c.caseNo && c.caseNo !== '原文未披露' ? ' · ' + U.esc(c.caseNo) : '') + '<br>适用法版本：' + U.esc(c.lawVersion) + ' · 最后核验：' + U.esc(c.lastVerified) + '<br>结论边界：' + U.esc(c.boundary) + '<br>' + (c.linkDead ? '<span class="muted">链接失效·未核实（原文曾发布于 ' + U.esc(c.org) + '）</span>' : U.linkHtml(c.url, '原始链接')) + '</div></div>';
       }
       root.querySelector('#rt-cases').innerHTML = D.rentalCases.slice().sort(function (a, b) { return EVRANK[a.evidence] - EVRANK[b.evidence]; }).map(caseHtml).join('');
       U.bindSource(root);
@@ -137,21 +136,30 @@ window.UC = window.UC || {};
         '<div class="btn-row"><button class="btn btn-sm" id="ex-add">添加科目</button><button class="btn btn-ink" id="ex-plan">生成作战计划</button><button class="btn" id="ex-ics" disabled>导出 .ics</button></div></div>' +
         '<div class="panel"><h2>每日复习任务</h2><div id="ex-out">' + U.empty('填好科目后点"生成作战计划"。') + '</div></div>';
       function renderSubs() {
-        root.querySelector('#ex-subs').innerHTML = subs.map(function (s, i) { return '<div class="decision-weight"><span>' + U.esc(s.name) + ' <span class="muted">' + s.date + '</span></span><input type="range" min="1" max="5" value="' + s.mastery + '" data-exm="' + i + '"><span class="n">掌握<span data-exmv="' + i + '">' + s.mastery + '</span> <button class="btn btn-sm btn-ghost" data-exd="' + i + '">删</button></span></div>'; }).join('') || U.empty('暂无科目。');
-        root.querySelectorAll('[data-exm]').forEach(function (r) { r.oninput = function () { var i = +r.getAttribute('data-exm'); subs[i].mastery = +r.value; root.querySelector('[data-exmv="' + i + '"]').textContent = r.value; S.save(); plan = null; root.querySelector('#ex-ics').disabled = true; root.querySelector('#ex-out').innerHTML = U.banner('warn', '掌握度已修改，旧计划失效，请重新生成。'); }; });
-        root.querySelectorAll('[data-exd]').forEach(function (b) { b.onclick = function () { subs.splice(+b.getAttribute('data-exd'), 1); S.save(); renderSubs(); }; });
+        var host = root.querySelector('#ex-subs'); host.innerHTML = '';
+        if (!subs.length) { host.innerHTML = U.empty('暂无科目。'); return; }
+        subs.forEach(function (s, i) {
+          var row = U.el('div', 'decision-weight');
+          var label = U.el('span'); label.appendChild(U.el('b', null, s.name)); label.appendChild(U.el('span', 'muted', ' ' + s.date));
+          var range = U.el('input'); range.type = 'range'; range.min = 1; range.max = 5; range.value = s.mastery;
+          var right = U.el('span', 'n'); right.appendChild(U.el('span', null, '掌握' + s.mastery + ' '));
+          var del = U.el('button', 'btn btn-sm btn-ghost', '删');
+          range.oninput = function () { subs[i].mastery = +range.value; right.firstChild.textContent = '掌握' + range.value + ' '; S.save(); plan = null; root.querySelector('#ex-ics').disabled = true; root.querySelector('#ex-out').innerHTML = U.banner('warn', '掌握度已修改，旧计划失效，请重新生成。'); };
+          del.onclick = function () { subs.splice(i, 1); S.save(); renderSubs(); };
+          row.appendChild(label); row.appendChild(range); row.appendChild(right); right.appendChild(del); host.appendChild(row);
+        });
       }
       renderSubs();
-      root.querySelector('#ex-add').onclick = function () { var n = root.querySelector('#ex-name').value.trim(), d = root.querySelector('#ex-date').value.trim(); if (!n || !/^\d{4}-\d{2}-\d{2}$/.test(d)) { U.toast('需科目名与合法日期', 'err'); return; } subs.push({ name: n, date: d, mastery: +root.querySelector('#ex-mastery').value || 3 }); S.save(); renderSubs(); };
+      root.querySelector('#ex-add').onclick = function () { var n = root.querySelector('#ex-name').value.trim(), d = root.querySelector('#ex-date').value.trim(); if (!n || !S.parseDate(d)) { U.toast('需科目名与真实存在的日期（YYYY-MM-DD）', 'err'); return; } subs.push({ name: n, date: d, mastery: Math.max(1, Math.min(5, +root.querySelector('#ex-mastery').value || 3)) }); S.save(); renderSubs(); };
       root.querySelector('#ex-plan').onclick = function () {
         daily = +root.querySelector('#ex-daily').value || 4; S.state.examDaily = daily; S.save();
         plan = E.examPlan(subs, daily);
         var out = root.querySelector('#ex-out');
-        if (plan.excluded && plan.excluded.length) out.innerHTML = U.banner('warn', '已排除过期考试：' + plan.excluded.map(U.esc).join('、') + '（考试日期早于今天）。');
+        if (plan.excluded && plan.excluded.length) out.innerHTML = U.banner('warn', '已排除：' + plan.excluded.map(U.esc).join('、') + '。');
         else out.innerHTML = '';
         if (!plan.days.length) { out.innerHTML += U.banner('warn', '无可排任务（科目日期可能已过或均为今天）。'); return; }
-        out.innerHTML = '<table class="ledger-table"><tr><th>日期</th><th>复习块（按优先级）</th><th class="n">合计h</th></tr>' + plan.days.map(function (d) { return '<tr><td class="n">' + d.date + '</td><td>' + d.blocks.map(function (b) { return '<span class="tag">' + U.esc(b.subject) + ' ' + b.hours + 'h</span>'; }).join(' ') + '</td><td class="n">' + d.blocks.reduce(function (s, b) { return s + b.hours; }, 0).toFixed(1) + '</td></tr>'; }).join('') + '</table>' +
-          '<h2 style="font-size:14px;margin:12px 0 4px">科目分配</h2><table class="ledger-table"><tr><th>科目</th><th>考试</th><th class="n">需复习h</th><th class="n">已排h</th><th class="n">剩余天数</th></tr>' + plan.subjects.map(function (s) { return '<tr><td>' + U.esc(s.name) + '</td><td class="n">' + s.date + '</td><td class="n">' + s.need.toFixed(1) + '</td><td class="n">' + s.allocated.toFixed(1) + '</td><td class="n">' + s.days + '</td></tr>'; }).join('') + '</table>';
+        out.innerHTML += '<table class="ledger-table"><tr><th>日期</th><th>复习块（按优先级）</th><th class="n">合计h</th></tr>' + plan.days.map(function (d) { return '<tr><td class="n">' + U.esc(d.date) + '</td><td>' + d.blocks.map(function (b) { return '<span class="tag">' + U.esc(b.subject) + ' ' + U.esc(b.hours) + 'h</span>'; }).join(' ') + '</td><td class="n">' + d.blocks.reduce(function (s, b) { return s + b.hours; }, 0).toFixed(1) + '</td></tr>'; }).join('') + '</table>' +
+          '<h2 style="font-size:14px;margin:12px 0 4px">科目分配</h2><table class="ledger-table"><tr><th>科目</th><th>考试</th><th class="n">需复习h</th><th class="n">已排h</th><th class="n">剩余天数</th></tr>' + plan.subjects.map(function (s) { return '<tr><td>' + U.esc(s.name) + '</td><td class="n">' + U.esc(s.date) + '</td><td class="n">' + s.need.toFixed(1) + '</td><td class="n">' + s.allocated.toFixed(1) + '</td><td class="n">' + U.esc(s.days) + '</td></tr>'; }).join('') + '</table>';
         root.querySelector('#ex-ics').disabled = false;
       };
       root.querySelector('#ex-ics').onclick = function () { if (!plan) return; var evs = UC.ics.fromExamPlan(plan, 19); UC.ics.download('university-companion-exam.ics', UC.ics.build(evs)); U.toast('已导出 ' + evs.length + ' 个复习块到 .ics', 'ok'); };
@@ -189,19 +197,31 @@ window.UC = window.UC || {};
         '<div class="field-row"><div class="field"><label>API Key（百炼）</label><input id="set-key" type="password" value="' + U.esc(s.apiKey || '') + '" placeholder="sk-…（只存本地）"></div>' +
         '<div class="field"><label>模型名</label><input id="set-model" value="' + U.esc(s.model || 'qwen-plus') + '"></div>' +
         '<div class="field"><label>单日调用上限</label><input id="set-cap" type="number" value="' + (s.dailyCap || 30) + '"></div></div>' +
-        '<div class="btn-row"><button class="btn btn-ink btn-sm" id="set-save">保存</button><button class="btn btn-ghost btn-sm" id="set-cache">清空模型缓存</button><span class="muted">今日已调用 ' + UC.model.usageToday() + ' / ' + (s.dailyCap || 30) + ' 次 · 费用承担方：开发者本人（百炼免费额度），上线后按量自担。</span></div></div>' +
+        '<div class="btn-row"><button class="btn btn-ink btn-sm" id="set-save">保存</button><button class="btn btn-ghost btn-sm" id="set-cache">清空模型缓存</button><span class="muted">今日已调用 ' + UC.model.usageToday() + ' / ' + (s.dailyCap || 30) + ' 次 · 模型为用户自带 key 的可选增强，调用费用由使用者自己的百炼额度承担；开发者演示使用百炼免费额度。</span></div></div>' +
         '<div class="panel"><h2>隐私与数据处理（如实说明）</h2><ul class="muted" style="margin:0;padding-left:20px"><li>档案、课表、任务、规则存浏览器 localStorage，关闭重开仍在。</li><li>启用模型时，仅你粘贴的文本与年级/专业/目标摘要会发送到百炼；其余档案字段不出本机。<b>不宣传"完全不上传"</b>。</li><li>未启用模型时，全部解析与计算在本地完成，无任何网络请求。</li><li>本应用不做法律/升学/心理诊断；心理援助请拨打 12356。</li></ul></div>' +
         '<div class="panel"><h2>数据管理</h2><div class="btn-row"><button class="btn" id="set-export">导出备份 JSON</button><button class="btn btn-ghost" id="set-persist">持久化自检</button><button class="btn btn-seal" id="set-clear">一键清空本地数据</button></div>' +
         '<div class="field" style="margin-top:10px"><label>导入备份（粘贴 JSON）</label><textarea id="set-import" style="min-height:80px"></textarea></div><div class="btn-row"><button class="btn btn-sm" id="set-importbtn">导入</button></div><div id="set-persistout"></div></div>' +
         '<div class="panel"><h2>节次时间表（可改）</h2><div class="field"><textarea id="set-pm" style="min-height:120px">' + U.esc(JSON.stringify(s.periodMap)) + '</textarea></div><div class="btn-row"><button class="btn btn-sm" id="set-pmsave">保存节次表</button><span class="muted">格式 [{p,s,e}]，影响课程时长与空窗计算。</span></div></div>' +
         '<div class="panel"><h2>关于</h2><p class="muted">大学陪伴 v1.0.0 · 作者：黄杰（安徽师范大学 电子信息工程）· 支付宝智能体涌现奖 · 生活好帮手赛道。口号：不只是回答问题，更陪你走完大学四年。</p><p class="muted">三条边界：不承诺知道所有学校规定，只承诺有校规后不乱猜并指出缺什么；不做法律/升学/心理诊断；首版不爬取不建大库，档案只存本地。V2.0 路线图见 README。</p></div>';
-      root.querySelector('#set-save').onclick = function () { S.mutate(function (x) { x.settings.useModel = root.querySelector('#set-use').checked; x.settings.apiKey = root.querySelector('#set-key').value.trim(); x.settings.model = root.querySelector('#set-model').value.trim() || 'qwen-plus'; x.settings.dailyCap = +root.querySelector('#set-cap').value || 30; }); U.toast('设置已保存', 'ok'); UC.views.settings.render(root); };
+      root.querySelector('#set-save').onclick = function () { if (S.mutate(function (x) { x.settings.useModel = root.querySelector('#set-use').checked; x.settings.apiKey = root.querySelector('#set-key').value.trim(); x.settings.model = root.querySelector('#set-model').value.trim() || 'qwen-plus'; x.settings.dailyCap = +root.querySelector('#set-cap').value || 30; })) U.toast('设置已保存', 'ok'); UC.views.settings.render(root); };
       root.querySelector('#set-cache').onclick = function () { UC.model.clearCache(); U.toast('模型缓存已清空', 'ok'); };
       root.querySelector('#set-export').onclick = function () { var blob = new Blob([S.exportJSON()], { type: 'application/json' }); var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'university-companion-backup.json'; a.click(); U.toast('已导出备份', 'ok'); };
       root.querySelector('#set-importbtn').onclick = function () { try { S.importJSON(root.querySelector('#set-import').value); U.toast('导入成功', 'ok'); UC.app.refresh(); } catch (e) { U.toast('导入失败：' + e.message, 'err'); } };
       root.querySelector('#set-clear').onclick = function () { U.confirmModal('一键清空', '将删除本机所有档案/课表/任务/规则/来源（含演示数据）与模型缓存/计次，不可恢复。确定？', function () { S.clearAll(); U.toast('本地数据已清空', 'ok'); UC.app.refresh(); UC.views.settings.render(root); }, '清空'); };
       root.querySelector('#set-persist').onclick = function () { var r = S.persistenceCheck(); root.querySelector('#set-persistout').innerHTML = r.ok ? U.banner('ok', '持久化自检通过：写入→读回一致' + (r.mainStored ? '，主数据已存 localStorage。' : '。') + ' 关闭重开数据仍在。') : U.banner('error', '持久化自检失败：' + U.esc(r.error) + '。QMuse 等环境若存不住，请切 ZIP 静态产物路线。'); };
-      root.querySelector('#set-pmsave').onclick = function () { try { var arr = JSON.parse(root.querySelector('#set-pm').value); if (!Array.isArray(arr) || !arr.every(function (x) { return x.p && x.s && x.e; })) throw new Error('格式应为 [{p,s,e}]'); S.mutate(function (x) { x.settings.periodMap = arr; }); U.toast('节次表已保存', 'ok'); } catch (e) { U.toast('节次表非法：' + e.message, 'err'); } };
+      root.querySelector('#set-pmsave').onclick = function () {
+        try {
+          var arr = JSON.parse(root.querySelector('#set-pm').value);
+          if (!Array.isArray(arr) || !arr.length) throw new Error('格式应为非空 [{p,s,e}]');
+          var re = /^([01]\d|2[0-3]):[0-5]\d$/;
+          arr.forEach(function (x, i) {
+            if (!Number.isInteger(x.p) || x.p !== i + 1) throw new Error('节次须从1开始连续递增（第' + (i + 1) + '项 p=' + x.p + '）');
+            if (!re.test(x.s) || !re.test(x.e)) throw new Error('第' + (i + 1) + '项时间须 HH:MM（00:00–23:59）');
+            if (x.s === x.e) throw new Error('第' + (i + 1) + '项起止时间相同');
+          });
+          if (S.mutate(function (x) { x.settings.periodMap = arr; })) U.toast('节次表已保存', 'ok');
+        } catch (e) { U.toast('节次表非法：' + e.message, 'err'); }
+      };
     }
   };
 })();
