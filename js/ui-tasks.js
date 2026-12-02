@@ -12,8 +12,20 @@ UC.views.tasks = {
     root.querySelector('#tk-gen').onclick = function () {
       var res = E.generateTasks(), prev = root.querySelector('#tk-genprev');
       if (res.blocked) {
-        prev.innerHTML = U.banner('error', '<b>已拒绝生成</b>：' + U.esc(res.reason) + (res.adjustments && res.adjustments.length ? '<br>三个调整方案：' + res.adjustments.map(function (a) { return U.esc(a.name) + '（' + U.esc(a.desc) + '）'; }).join('；') : '')) + '<div class="btn-row"><button class="btn btn-seal btn-sm" id="tk-gobudget">去时间预算调整</button></div>';
-        prev.querySelector('#tk-gobudget').onclick = function () { U.switchView('budget'); };
+        prev.innerHTML = U.banner('error', '<b>已拒绝生成</b>：' + U.esc(res.reason)) +
+          (res.adjustments && res.adjustments.length ? '<p class="muted">任选一个调整方案即可恢复生成（已预留新任务摊薄容量）：</p><div class="btn-row" id="tk-adj"></div>' : '');
+        var adjHost = prev.querySelector('#tk-adj');
+        if (adjHost) {
+          res.adjustments.forEach(function (a) {
+            var b = el('button', 'btn btn-sm' + (a.disabled ? ' btn-ghost' : ' btn-seal'), a.name + (a.disabled ? '（不可用）' : ''));
+            b.disabled = !!a.disabled; b.title = a.desc;
+            b.onclick = function () {
+              S.commit(function () { E.applyAdjustment(a.id, res.budget); }, '已采用「' + a.name + '」');
+              U.toast('请再点「生成清单」', 'ok');
+            };
+            adjHost.appendChild(b);
+          });
+        }
         return;
       }
       if (!res.tasks.length) { prev.innerHTML = U.banner('ok', '没有新任务可生成（清单已齐）。'); return; }
@@ -53,6 +65,8 @@ UC.views.tasks = {
           var rb = el('button', 'btn btn-sm btn-ghost', '规则依据'); rb.style.padding = '0 6px';
           rb.setAttribute('data-source', r.sourceId || ''); meta.appendChild(rb);
         }
+        var overdue = t.status !== 'done' && t.due && S.parseDate(t.due) && S.parseDate(t.due) < new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+        if (overdue) { var ovTag = el('span', 'tag', '已逾期'); ovTag.style.color = 'var(--seal)'; meta.appendChild(ovTag); }
         if (t.sourceNote) meta.appendChild(el('span', 'muted', t.sourceNote));
         main.appendChild(meta); card.appendChild(main);
         var actions = el('div', 'task-actions');

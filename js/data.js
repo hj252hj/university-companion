@@ -76,8 +76,8 @@ UC.data = (function () {
   ];
 
   var opportunities = [
-    { id: 'op-kaoyan', name: '全国硕士研究生招生考试报名', grades: [3, 4], conditions: '应届本科毕业生或同等学力；以当年教育部规定为准', prepWeeks: 40, hoursPerWeek: 25, org: '教育部 / 中国研究生招生信息网', url: 'https://admission.pku.edu.cn/docs/20251011105645009634.pdf', verified: true, timeline: { label: '2026届网上报名', start: '2025-10-16', end: '2025-10-27', note: '已核验（北大网报公告引教育部规定）；2027届以研招网当年公告为准' }, updatedAt: VERIFIED, tags: ['考研', '升学'] },
-    { id: 'op-cet6', name: '大学英语六级考试（CET-6）', grades: [1, 2, 3, 4], conditions: 'CET4≥425 且符合本校报考资格', prepWeeks: 12, hoursPerWeek: 6, org: '教育部教育考试院', url: 'https://cet-kw.neea.cn/Home/CommonProblem', verified: true, timeline: { label: '考试窗口', note: '上半年6月/下半年12月为惯例；当次报名与考试时间以官网及本校通知为准' }, updatedAt: VERIFIED, tags: ['英语', '证书'] },
+    { id: 'op-kaoyan', name: '全国硕士研究生招生考试报名', grades: [3, 4], conditions: '应届本科毕业生或同等学力；以当年教育部规定为准', prepWeeks: 40, hoursPerWeek: 25, org: '教育部 / 中国研究生招生信息网', url: 'https://admission.pku.edu.cn/docs/20251011105645009634.pdf', verified: true, timeline: { label: '2026届网上报名', start: '2025-10-16', end: '2025-10-27', exam: '2025-12-20至21日', note: '初试12月20–21日（教育部《2026年招生工作管理规定》教学〔2025〕2号）；2027届以研招网当年公告为准' }, updatedAt: VERIFIED, tags: ['考研', '升学'] },
+    { id: 'op-cet6', name: '大学英语六级考试（CET-6）', grades: [1, 2, 3, 4], conditions: 'CET4≥425 且符合本校报考资格', prepWeeks: 12, hoursPerWeek: 6, org: '教育部教育考试院', url: 'https://cet-kw.neea.cn/Home/CommonProblem', verified: true, timeline: { label: '2025下半年笔试', exam: '2025-12-13', note: '12月13日举行（评审周当周，多校官网证实）；当次安排以官网及本校通知为准' }, updatedAt: VERIFIED, tags: ['英语', '证书'] },
     { id: 'op-ntce', name: '中小学教师资格考试（笔试）', grades: [3, 4], conditions: '普通高校三年级及以上在校生可报（以当次公告为准）', prepWeeks: 10, hoursPerWeek: 8, org: '教育部教育考试院', url: 'https://www.ahzsks.cn/jslks/8610.htm', verified: true, timeline: { label: '2026上半年·安徽', start: '2026-01-09', end: '2026-01-12', exam: '2026-03-07', note: '已核验安徽省教育招生考试院公告；其他省份以本省公告为准' }, updatedAt: VERIFIED, tags: ['证书', '教资'] },
     { id: 'op-siemens', name: 'CIMC"西门子杯"中国智能制造挑战赛', grades: [2, 3, 4], conditions: '全日制在校大学生，组队参赛', prepWeeks: 16, hoursPerWeek: 8, org: 'CIMC全国竞赛组委会', url: 'http://www.siemenscup-cimc.org.cn/notice/NoticeDetail?id=2431', verified: true, timeline: { label: '2026第二十届报名', start: '2026-03-01', end: '2026-05-31', note: '已核验官网通知（2026-02-25发布）' }, updatedAt: VERIFIED, tags: ['竞赛', '工科'] },
     { id: 'op-nuedc', name: '全国大学生电子设计竞赛', grades: [2, 3], conditions: '在校本专科生，三人组队', prepWeeks: 20, hoursPerWeek: 10, org: '全国大学生电子设计竞赛组委会', url: 'https://res.nuedc-training.com.cn/s/pdf/2025/12/04/file202512048402.pdf', verified: true, timeline: { label: '2026专题竞赛', note: '已核验组委会通知（电组字〔2025〕06号）；全国赛年份与时间以官网为准' }, updatedAt: VERIFIED, tags: ['竞赛', '电子'] },
@@ -204,9 +204,19 @@ UC.data = (function () {
     missingDate: { label: '① 缺日期', text: '关于评选2026年校级奖学金的通知\n各学院：\n根据学校安排，现开展校级奖学金评选。学业成绩排名专业前10%、无不及格课程、无处分记录的学生可申报。请提交申请表、成绩单、获奖证书复印件。具体报送时间另行通知。\n学生处' },
     dateConflict: { label: '② 日期冲突（同一文本内矛盾）', text: '奖学金评审通知\n报名截止2026年12月10日。材料报送截止12月8日（逾期不予受理）。另：截止时间以12月12日为准。请各学院按时报送。' },
     crossCollege: { label: '③ 跨学院适用', text: '计算机学院关于2026年本科生科研训练计划立项的通知\n适用对象：计算机学院全体本科生。其他学院学生不在本次申报范围。报名截止2026年12月20日，提交立项申请书与导师意见。' },
-    twoVersions: { label: '④ 同一事项两版通知', v1: '关于校级一等奖学金评审的通知\n学业成绩排名专业前10%可申报。材料报送截止2026年12月10日17:00。', v2: '关于校级一等奖学金评审的补充通知\n材料报送截止时间调整为2026年12月12日17:00，其余条件不变。' },
+    twoVersions: { label: '④ 同一事项两版通知', dynamic: true },
     badTable: { label: '⑤ 无法识别的表格', text: '┌──┬──┐\n│周│课│\n├──┼──┤\n│?│??│\n└──┴──┘\n周一 第9-99节 未知课程 第0-3周\n星期八 第2-3节 乱码课 第5-2周' }
   };
+
+  /* 脏输入④：动态日期（载入日 +6/+8 天）+ 事项名与演示预载规则错开 */
+  function dirtyTwoVersions() {
+    var now = new Date(); now = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    function md(n) { var t = new Date(now.getTime() + n * 86400000); return t.getFullYear() + '年' + (t.getMonth() + 1) + '月' + t.getDate() + '日'; }
+    return {
+      v1: '关于国家励志奖学金评审的通知\n学业成绩排名专业前10%可申报。材料报送截止' + md(6) + '17:00。',
+      v2: '关于国家励志奖学金评审的补充通知\n材料报送截止时间调整为' + md(8) + '17:00，其余条件不变。'
+    };
+  }
 
   /* 演示日期相对今天动态生成，保证任何一天载入都有合理的剩余周/死线/考试 */
   function buildDemo() {
@@ -220,9 +230,27 @@ UC.data = (function () {
     d.events.forEach(function (e) { if (e.id === 'ev-e1') e.time = '12:00'; if (e.id === 'ev-e2') e.time = '10:00'; if (e.id === 'ev-e3') e.time = '09:00'; });
     var tmap = { tk1: 6, tk2: 13, tk3: 10, tk4: 24, tk5: -13, tk6: -22 };
     d.tasks.forEach(function (t) { if (tmap[t.id] != null) t.due = off(tmap[t.id]); if (t.id === 'tk5') t.completedAt = off(-14); if (t.id === 'tk6') t.completedAt = off(-24); });
-    d.rules.forEach(function (r) { if (r.id === 'demo-rule-scholarship') { r.deadline = off(8); r.deadlineText = off(8) + ' 17:00'; } if (r.id === 'demo-rule-scholarship-v2') { r.deadline = off(10); r.deadlineText = '调整为' + off(10); } });
+    d.rules.forEach(function (r) {
+      if (r.id === 'demo-rule-scholarship') {
+        r.deadline = off(8); r.deadlineText = off(8) + ' 17:00';
+        var dl = new Date(now.getTime() + 8 * 86400000);
+        r.excerpt = '请各学院于' + (dl.getMonth() + 1) + '月' + dl.getDate() + '日17:00前将评审材料报送学生处，逾期不予受理。学业成绩排名专业前10%、无不及格课程、无处分记录者方可申报。';
+        r.status = 'conflict'; r.conflictsWith = ['demo-rule-scholarship-v2']; /* 冲突联动双向 */
+      }
+      if (r.id === 'demo-rule-scholarship-v2') {
+        r.deadline = off(10);
+        var d2 = new Date(now.getTime() + 10 * 86400000);
+        r.deadlineText = '调整为' + (d2.getMonth() + 1) + '月' + d2.getDate() + '日17:00';
+        r.excerpt = '补充通知：材料报送截止时间调整为' + (d2.getMonth() + 1) + '月' + d2.getDate() + '日17:00，其余条件不变。';
+        r.conflictsWith = ['demo-rule-scholarship'];
+      }
+    });
+    d.events.forEach(function (e) { if (e.id === 'ev-d1') e.time = '12:00'; }); /* 避开周三课程 */
     return d;
   }
 
-  return { VERIFIED: VERIFIED, nationalSources: nationalSources, nationalRules: nationalRules, rentalCards: rentalCards, rentalCases: rentalCases, opportunities: opportunities, checklists: checklists, gpaScales: gpaScales, periodMapDefault: periodMapDefault, demo: demo, buildDemo: buildDemo, dirtyInputs: dirtyInputs };
+  /* 奖学金演示通知（动态日期，评审期任意天不过期） */
+  function demoScholarshipText() { return buildDemo().rules[0].excerpt; }
+
+  return { VERIFIED: VERIFIED, nationalSources: nationalSources, nationalRules: nationalRules, rentalCards: rentalCards, rentalCases: rentalCases, opportunities: opportunities, checklists: checklists, gpaScales: gpaScales, periodMapDefault: periodMapDefault, demo: demo, buildDemo: buildDemo, dirtyInputs: dirtyInputs, dirtyTwoVersions: dirtyTwoVersions, demoScholarshipText: demoScholarshipText };
 })();

@@ -18,7 +18,7 @@ UC.views.console = {
     var ledger = '<div class="ledger">' +
       cell(wr == null ? '—' : wr, '周', '本学期剩余周数', '第 ' + (week == null ? '—' : week) + ' / ' + U.esc(p.semesterWeeks || 18) + ' 周', '') +
       cell(b ? b.available.toFixed(1) : '—', 'h', '每周可用小时', b ? '计划 ' + b.planned.toFixed(1) + 'h · ' + U.esc(b.state) : '未设目标', b && b.state === '超载' ? 'alarm' : (b && b.state === '接近上限' ? 'warn' : 'good')) +
-      cell(dl ? E.countdownText(dl) : '无', '', '最近死线', dl ? U.esc(dl.title) + ' · ' + U.esc(dl.date) : '近期无截止', dl && dl.days <= 3 ? 'alarm' : '') +
+      cell(dl && !dl.none ? E.countdownText(dl) : '无', '', '最近死线', dl && !dl.none ? U.esc(dl.title) + ' · ' + U.esc(dl.date) : '近期无截止', dl && !dl.none && dl.days <= 3 ? 'alarm' : '') +
       cell(cp ? cp.totalGap : '—', '分', '当前学分缺口', cp ? '已修 ' + cp.totalEarned + ' / ' + cp.totalRequired : '未录培养方案', cp && cp.totalGap > 0 ? 'warn' : 'good') +
       '</div>';
     function cell(num, unit, lbl, sub, cls) { return '<div class="ledger-cell ' + cls + '"><div class="num">' + U.esc(num) + '<small>' + U.esc(unit) + '</small></div><div class="lbl">' + U.esc(lbl) + '</div><div class="sub">' + sub + '</div></div>'; }
@@ -30,7 +30,8 @@ UC.views.console = {
       (conf.length ? U.banner('error', '<b>' + conf.length + ' 处时间冲突</b>，去「课表与冲突」处理。') : '') +
       (b && b.state === '超载' ? U.banner('error', '<b>时间超载</b>：计划 ' + b.planned.toFixed(1) + 'h &gt; 可用 ' + b.available.toFixed(1) + 'h。任务生成已暂停，请先在「时间预算」选择调整方案。') : '') +
       (pending.length ? U.banner('warn', pending.length + ' 条规则待确认/冲突，去「校规识别器」补齐出处。') : '') +
-      (dl ? '<p class="muted">最近死线：<b>' + U.esc(dl.title) + '</b>（' + U.esc(dl.date) + (dl.time ? ' ' + U.esc(dl.time) : '') + '），剩 ' + U.esc(E.countdownText(dl)) + '。</p>' : '') +
+      (dl && !dl.none ? '<p class="muted">最近死线：<b>' + U.esc(dl.title) + '</b>（' + U.esc(dl.date) + (dl.time ? ' ' + U.esc(dl.time) : '') + '），剩 ' + U.esc(E.countdownText(dl)) + '。</p>' : '') +
+      (dl && dl.todayExpired && dl.todayExpired.length ? U.banner('warn', '<b>今日已过期</b>（过点未消失）：' + dl.todayExpired.map(function (x) { return U.esc(x.title) + (x.time ? ' ' + U.esc(x.time) : ''); }).join('、')) : '') +
       '</div>';
 
     var todos = S.state.tasks.filter(function (t) { return t.status !== 'done'; }).sort(function (a, c) {

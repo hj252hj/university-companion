@@ -51,10 +51,10 @@ UC.store = (function () {
     if (raw) {
       try {
         var parsed = JSON.parse(raw);
-        if (parsed && parsed.version === 1 && Array.isArray(parsed.events) && Array.isArray(parsed.tasks) && Array.isArray(parsed.rules) && Array.isArray(parsed.sources)) {
+        if (parsed && parsed.version === 1 && Array.isArray(parsed.events) && Array.isArray(parsed.tasks) && Array.isArray(parsed.rules) && Array.isArray(parsed.sources) && validateImport(parsed).length === 0) {
           state = mergeNational(parsed);
         } else {
-          err = backupRaw(raw, '版本不匹配或字段缺失，已备份旧数据（uc_state_backup_*）并重建');
+          err = backupRaw(raw, '版本不匹配或字段/类型校验失败，已备份旧数据（uc_state_backup_*）并重建');
           state = defaultState();
         }
       } catch (e) {
@@ -63,6 +63,7 @@ UC.store = (function () {
       }
     } else { state = defaultState(); }
     state.settings = Object.assign(defaultState().settings, state.settings || {});
+    if (state.settings.dailyCap == null || isNaN(+state.settings.dailyCap)) state.settings.dailyCap = 30; else state.settings.dailyCap = +state.settings.dailyCap; /* 0 保留不吞 */
     state.meta = state.meta || defaultState().meta;
     return { state: state, error: err };
   }
@@ -142,9 +143,16 @@ UC.store = (function () {
         if (p.sleepHours != null && !num(p.sleepHours, 0, 24)) errs.push('sleepHours 应 0–24');
         if (p.lifeHours != null && !num(p.lifeHours, 0, 168)) errs.push('lifeHours 应 0–168');
         if (p.targets && !Array.isArray(p.targets)) errs.push('targets 应为数组');
-        (p.targets || []).forEach(function (t, i) { if (!num(t.hoursPerWeek, 0, 168)) errs.push('targets[' + i + '].hoursPerWeek 应 0–168'); });
+        (p.targets || []).forEach(function (t, i) { if (!idOk(t.id)) errs.push('targets[' + i + '].id 非法'); if (!num(t.hoursPerWeek, 0, 168)) errs.push('targets[' + i + '].hoursPerWeek 应 0–168'); });
         (p.fixedTasks || []).forEach(function (t, i) { if (!num(t.hoursPerWeek, 0, 168)) errs.push('fixedTasks[' + i + '].hoursPerWeek 应 0–168'); });
         if (p.gpaScale && ['standard4', 'pku4', 'five'].indexOf(p.gpaScale) < 0) errs.push('gpaScale 非法');
+        if (p.scholarshipLine != null && !num(p.scholarshipLine, 0, 5)) errs.push('scholarshipLine 应 0–5');
+        if (p.baoyanLine != null && !num(p.baoyanLine, 0, 5)) errs.push('baoyanLine 应 0–5');
+        ['school', 'college', 'major', 'goal'].forEach(function (k) { if (p[k] != null && typeof p[k] !== 'string') errs.push('profile.' + k + ' 应为字符串'); });
+        if (p.comprehensive != null && typeof p.comprehensive === 'object') {
+          if (p.comprehensive.weights != null && typeof p.comprehensive.weights === 'object') Object.keys(p.comprehensive.weights).forEach(function (k) { if (!num(p.comprehensive.weights[k], 0, 100)) errs.push('comprehensive.weights.' + k + ' 应 0–100'); });
+          if (p.comprehensive.scores != null && typeof p.comprehensive.scores === 'object') Object.keys(p.comprehensive.scores).forEach(function (k) { if (!num(p.comprehensive.scores[k], 0, 100)) errs.push('comprehensive.scores.' + k + ' 应 0–100'); });
+        }
         (p.gpaCourses || []).forEach(function (c, i) { if (!num(c.credit, 0, 30)) errs.push('gpaCourses[' + i + '].credit 应 0–30'); if (!num(c.score, 0, 100)) errs.push('gpaCourses[' + i + '].score 应 0–100'); });
       }
     }
@@ -180,9 +188,12 @@ UC.store = (function () {
       if (['national', 'school', 'experience'].indexOf(s.kind) < 0) errs.push('sources[' + i + '].kind 非法');
       if (s.url != null && !/^https?:\/\//.test(s.url)) errs.push('sources[' + i + '].url 仅允许 http/https');
     });
-    if (o.settings && o.settings.periodMap) {
-      if (!Array.isArray(o.settings.periodMap)) errs.push('periodMap 应为数组');
-      else o.settings.periodMap.forEach(function (pm, i) { if (!num(pm.p, 1, 14) || !isTime(pm.s) || !isTime(pm.e)) errs.push('periodMap[' + i + '] 非法'); });
+    if (o.settings) {
+      if (o.settings.dailyCap != null && !num(o.settings.dailyCap, 0, 1000)) errs.push('settings.dailyCap 应 0–1000');
+      if (o.settings.periodMap) {
+        if (!Array.isArray(o.settings.periodMap)) errs.push('periodMap 应为数组');
+        else o.settings.periodMap.forEach(function (pm, i) { if (!num(pm.p, 1, 14) || pm.p !== i + 1 || !isTime(pm.s) || !isTime(pm.e)) errs.push('periodMap[' + i + '] 非法或顺序不连续'); });
+      }
     }
     /* 考试周/决策表等扩展状态：schema 校验，防导入 XSS 向量 */
     if (o.examSubjects != null) {
@@ -218,7 +229,11 @@ UC.store = (function () {
     if (errs.length) throw new Error('备份校验失败：' + errs.slice(0, 6).join('；'));
     state = mergeNational(parsed);
     state.settings = Object.assign(defaultState().settings, state.settings || {});
+    if (state.settings.dailyCap == null || isNaN(+state.settings.dailyCap)) state.settings.dailyCap = 30; else state.settings.dailyCap = +state.settings.dailyCap;
+    state.meta = Object.assign(defaultState().meta, state.meta || {});
     state.settings.apiKey = ''; /* 导入不携带 key */
+    /* decision 归一化 */
+    if (state.decision) { state.decision.weights = state.decision.weights || {}; state.decision.options = Array.isArray(state.decision.options) ? state.decision.options : []; }
     save();
   }
 
@@ -228,7 +243,14 @@ UC.store = (function () {
       UC.data.nationalSources.find(function (s) { return s.id === id; }) || null;
   }
   function getRule(id) { return state.rules.find(function (r) { return r.id === id; }) || null; }
-  function addSource(s) { if (!s.id) s.id = uid('src'); if (!state.sources.some(function (x) { return x.id === s.id; })) state.sources.push(s); return s; }
+  function addSource(s) {
+    /* 同标题+同原文片段视为同一来源，复用不重复建卡 */
+    var dup = state.sources.find(function (x) { return x.title === s.title && (x.excerpt || '') === (s.excerpt || ''); });
+    if (dup) return dup;
+    if (!s.id) s.id = uid('src');
+    if (!state.sources.some(function (x) { return x.id === s.id; })) state.sources.push(s);
+    return s;
+  }
   function addRule(r) { if (!r.id) r.id = uid('rule'); r.createdAt = r.createdAt || todayStr(); state.rules.push(r); return r; }
   function addEvent(e) { if (!e.id) e.id = uid('ev'); state.events.push(e); return e; }
   function addTask(t) { if (!t.id) t.id = uid('tk'); t.createdAt = t.createdAt || todayStr(); t.status = t.status || 'todo'; state.tasks.push(t); return t; }

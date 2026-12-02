@@ -28,11 +28,17 @@ UC.views.schedule = {
 
     root.querySelector('#tt-bad').onclick = function () { root.querySelector('#tt-text').value = D.dirtyInputs.badTable.text; U.toast('已载入脏表格样例'); };
     root.querySelector('#tt-parse').onclick = function () {
+      var btn = this; if (btn.disabled) return;
       var text = root.querySelector('#tt-text').value.trim(); if (!text) { U.toast('请先粘贴课表', 'err'); return; }
+      btn.disabled = true; btn.textContent = '解析中…';
+      var restore = function () { btn.disabled = false; btn.textContent = '解析课表'; };
       var prev = root.querySelector('#tt-preview');
       var local = P.parseTimetable(text);
+      var parityNote = /单周|双周|单双周/.test(text);
       var show = function (items, errors, unparsed, label) {
+        restore();
         var html = U.banner('ok', '解析来源：' + U.esc(label)) +
+          (parityNote ? U.banner('warn', '检测到单双周描述：<b>按全学期每周计入</b>（本应用只做标准周课表，不推导单双周）。如需精确请拆分手动录入。') : '') +
           (errors.length ? U.banner('error', '<b>' + errors.length + ' 行校验失败</b>：<br>' + errors.map(function (e) { return U.esc(e.line) + ' → ' + U.esc(e.reason); }).join('<br>') + '<br>请修正后重新解析，或用下方手动录入。') : '') +
           (unparsed.length ? U.banner('warn', unparsed.length + ' 行无法识别（表头/框线等），已跳过。') : '') +
           (items.length ? '<table class="ledger-table"><tr><th>星期</th><th>节次</th><th>周次</th><th>课程</th><th>地点</th></tr>' + items.map(function (it) { return '<tr><td>' + U.esc(E.dayName(it.day)) + '</td><td class="n">' + U.esc(it.p1) + '–' + U.esc(it.p2) + '</td><td class="n">' + U.esc(it.w1) + '–' + U.esc(it.w2) + (it.weekWarn ? '（默认·待确认）' : '') + '</td><td>' + U.esc(it.title) + '</td><td>' + U.esc(it.location || '—') + '</td></tr>'; }).join('') + '</table><div class="btn-row"><button class="btn btn-ink" id="tt-ok">确认写入 ' + items.length + ' 门课</button><button class="btn btn-ghost" id="tt-no">放弃</button></div>' : U.empty('没有可写入的课程。解析失败请用手动录入。'));
@@ -66,8 +72,8 @@ UC.views.schedule = {
       if (!g('title')) { U.toast('缺标题', 'err'); return; }
       var dur = +g('dur'), prep = +g('prep');
       if (!(dur >= 1 && dur <= 1440) || !(prep >= 0 && prep <= 100)) { U.toast('时长/准备小时数值非法', 'err'); return; }
-      S.mutate(function (st) { S.addEvent({ type: g('type'), title: g('title'), date: date, time: time || null, durationMin: dur, prepHours: prep }); });
-      U.toast('事件已添加', 'ok'); UC.views.schedule.render(root);
+      S.commit(function (st) { S.addEvent({ type: g('type'), title: g('title'), date: date, time: time || null, durationMin: dur, prepHours: prep }); }, '事件已添加');
+      UC.views.schedule.render(root);
     };
 
     var grid = root.querySelector('#tt-grid');

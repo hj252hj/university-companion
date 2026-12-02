@@ -24,14 +24,15 @@ UC.ics = (function () {
     for (var i = 0; i < str.length; i++) { var c = str.charCodeAt(i); h1 = ((h1 << 5) + h1 + c) | 0; h2 = ((h2 << 5) + h2 + c) | 0; }
     return (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   }
-  /* RFC5545 折行：每行≤75字节，续行以空格开头；不切断多字节字符 */
+  /* RFC5545 折行：每行≤75字节，续行以空格开头；按 code point 迭代不切 surrogate/emoji */
   function fold(line) {
     var enc = new TextEncoder();
     if (enc.encode(line).length <= 75) return line;
-    var out = '', cur = '', curBytes = 0, limit = 75;
-    for (var i = 0; i < line.length; i++) {
-      var ch = line[i], b = enc.encode(ch).length;
-      if (curBytes + b > limit) { out += cur + '\r\n'; cur = ' '; curBytes = 1; limit = 75; }
+    var out = '', cur = '', curBytes = 0;
+    var chars = Array.from(line); /* code points，不切 emoji */
+    for (var i = 0; i < chars.length; i++) {
+      var ch = chars[i], b = enc.encode(ch).length;
+      if (curBytes + b > 75) { out += cur + '\r\n'; cur = ' '; curBytes = 1; }
       cur += ch; curBytes += b;
     }
     out += cur;

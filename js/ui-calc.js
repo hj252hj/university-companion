@@ -6,13 +6,13 @@ UC.views.calc = {
     if (!p) { root.innerHTML = U.head('可解释计算器', '先建档。') + U.empty('尚未建档。请载入体验档案或手动建档。'); return; }
     p.gpaCourses = p.gpaCourses || []; p.creditsRequired = p.creditsRequired || {}; p.creditsEarned = p.creditsEarned || {};
     var scale = p.gpaScale || 'standard4';
-    root.innerHTML = U.head('可解释计算器', '全部计算本地代码完成，模型只输出复习优先级建议（不展示模型算的数字）。页面显示公式、输入项与依据。') +
+    root.innerHTML = U.head('可解释计算器', '全部计算本地代码完成。页面显示公式、输入项与依据。') +
       '<div class="panel"><h2>① 学分进度</h2><p class="muted">录入培养方案各类学分要求与已修，缺口红黄灯预警。红=必修/核心缺口或≥6分；黄=选修缺口；绿=已满足。</p><div id="cr-table"></div>' +
       '<div class="field-row" style="margin-top:8px"><div class="field"><label>新类别</label><input id="cr-cat"></div><div class="field"><label>要求学分</label><input id="cr-req" type="number" value="2"></div><div class="field"><label>已修学分</label><input id="cr-earn" type="number" value="0"></div></div><div class="btn-row"><button class="btn btn-sm" id="cr-add">添加类别</button>' + U.sourceBtn('src-demo-plan') + '</div></div>' +
       '<div class="panel"><h2>② GPA / 综测 what-if 沙盘</h2>' +
       '<div class="field-row"><div class="field"><label>绩点算法</label><select id="gp-scale">' + Object.keys(D.gpaScales).map(function (k) { return '<option value="' + k + '"' + (scale === k ? ' selected' : '') + '>' + D.gpaScales[k].name + '</option>'; }).join('') + '</select></div>' +
-      '<div class="field"><label>奖学金线</label><input id="gp-sch" type="number" step="0.01" value="' + (p.scholarshipLine || 3.5) + '"></div>' +
-      '<div class="field"><label>保研线</label><input id="gp-by" type="number" step="0.01" value="' + (p.baoyanLine || 3.7) + '"></div></div>' +
+      '<div class="field"><label>奖学金线</label><input id="gp-sch" type="number" step="0.01" value="' + U.esc(p.scholarshipLine || 3.5) + '"></div>' +
+      '<div class="field"><label>保研线</label><input id="gp-by" type="number" step="0.01" value="' + U.esc(p.baoyanLine || 3.7) + '"></div></div>' +
       '<div class="formula" id="gp-formula"></div>' +
       '<div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap"><div><div class="muted">加权绩点</div><div class="big-result" id="gp-result">—</div></div><div id="gp-lines" class="muted"></div>' +
       '<button class="btn btn-sm btn-ghost" id="gp-basis">依据文件</button></div>' +

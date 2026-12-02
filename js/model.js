@@ -37,8 +37,7 @@ UC.model = (function () {
   var PROMPTS = {
     timetable: '把课表文本转成JSON数组，每项{day:1-7,p1,p2,w1,w2,title,location}。只输出JSON数组，无法确定的字段不要编造。',
     notice: '把学校通知转成JSON对象{item,audience,conditions:[],materials:[],deadline:"YYYY-MM-DD"或null,excerpt,confidence:"high|medium|low",status:"confirmed|pending|conflict",confirmWith}。excerpt必须逐字取自原文；deadline必须出现在原文中，缺失必须为null，禁止补猜。status判定：原文有明确截止+条件+适用人群=confirmed；缺截止或人群=pending；原文自相矛盾=conflict。只输出JSON。',
-    scholarship: '把奖学金通知转成JSON对象{item,audience,conditions:[],materials:[],deadline:"YYYY-MM-DD"或null,department,excerpt,confidence:"high|medium|low",status:"confirmed|pending|conflict"}。excerpt逐字取自原文；deadline缺失为null禁止补猜；status判定同notice（明确截止+条件+人群=confirmed，缺=pending，矛盾=conflict）。只输出JSON。',
-    comprehensive: '从综测细则抽取各项权重百分比，输出JSON对象{weights:{名称:百分比数字}}。只输出JSON。'
+    scholarship: '把奖学金通知转成JSON对象{item,audience,conditions:[],materials:[],deadline:"YYYY-MM-DD"或null,department,excerpt,confidence:"high|medium|low",status:"confirmed|pending|conflict"}。excerpt逐字取自原文；deadline缺失为null禁止补猜；status判定同notice（明确截止+条件+人群=confirmed，缺=pending，矛盾=conflict）。只输出JSON。'
   };
 
   function enabled() { var s = settings(); return !!(s.useModel && s.apiKey); }

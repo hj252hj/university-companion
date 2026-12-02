@@ -107,15 +107,27 @@ UC.engine = (function () {
       var d = S.parseDate(ev.date); if (!d) return;
       var wd = d.getDay() === 0 ? 7 : d.getDay();
       var ew = weekOfDate(p, ev.date);
+      if (!p) return; /* 无档案跳过事件×课程比对 */
       var t0 = toMin(ev.time || '00:00'); if (t0 == null) t0 = 0;
       var t1 = t0 + (ev.durationMin || 60);
       courses.forEach(function (c) {
         if (c.day !== wd) return;
-        if (ew != null && !courseActive(c, ew)) return; /* 只与事件所在周次活跃课程比对 */
+        if (ew != null && !courseActive(c, ew)) return;
         var a = map[c.p1 - 1], b = map[c.p2 - 1]; if (!a || !b) return;
         var cs = toMin(a.s), ce = toMin(b.e); if (ce < cs) ce += 1440;
-        if (t0 < ce && cs < t1) out.push({ kind: 'event-course', a: ev.title, b: c.title, day: wd, detail: ev.date + ' ' + (ev.time || '') + ' 与 ' + dayName(wd) + ' 第' + c.p1 + '–' + c.p2 + '节（第' + ew + '周）', ids: [ev.id, c.id] });
+        if (t0 < ce && cs < t1) out.push({ kind: 'event-course', a: ev.title, b: c.title, day: wd, detail: ev.date + ' ' + (ev.time || '') + ' 与 ' + dayName(wd) + ' 第' + c.p1 + '–' + c.p2 + '节' + (ew != null ? '（第' + ew + '周）' : ''), ids: [ev.id, c.id] });
       });
+      /* 材料准备提前量入冲突：截止前一日 19:00 起 prepHours 与课程比对 */
+      if (ev.prepHours > 0 && p) {
+        var pd = new Date(d.getTime() - 86400000), pwd = pd.getDay() === 0 ? 7 : pd.getDay(), pw = weekOfDate(p, S.todayStr(pd));
+        var ps = 19 * 60, pe = ps + ev.prepHours * 60;
+        courses.forEach(function (c) {
+          if (c.day !== pwd || (pw != null && !courseActive(c, pw))) return;
+          var a = map[c.p1 - 1], b = map[c.p2 - 1]; if (!a || !b) return;
+          var cs = toMin(a.s), ce = toMin(b.e); if (ce < cs) ce += 1440;
+          if (ps < ce && cs < pe) out.push({ kind: 'prep', a: '材料准备·' + ev.title, b: c.title, day: pwd, detail: S.todayStr(pd) + ' 19:00 起 ' + ev.prepHours + 'h 与 ' + dayName(pwd) + ' 第' + c.p1 + '–' + c.p2 + '节重叠', ids: [ev.id, c.id] });
+        });
+      }
     });
     for (var x = 0; x < dated.length; x++) for (var y = x + 1; y < dated.length; y++) {
       var e1 = dated[x], e2 = dated[y];
@@ -127,9 +139,10 @@ UC.engine = (function () {
     return out;
   }
 
-  function budget(today) {
+  function budget(today, extraWeekly) {
     var p = st().profile;
     if (!p) return null;
+    extraWeekly = nonNeg(extraWeekly, 0); /* 新任务每周摊薄量，方案须预留 */
     var week = currentWeek(p, today);
     var total = 168;
     var sleep = nonNeg(p.sleepHours, 7) * 7;
@@ -138,38 +151,53 @@ UC.engine = (function () {
     var life = nonNeg(p.lifeHours, 21);
     var available = Math.max(0, total - sleep - course - fixed - life);
     var planned = (p.targets || []).reduce(function (s, t) { return s + nonNeg(t.hoursPerWeek); }, 0);
-    var util = available > 0 ? planned / available : (planned > 0 ? 999 : 0); /* 有限值，不输出 Infinity */
+    var util = available > 0 ? planned / available : (planned > 0 ? 999 : 0);
     var state = util > 1 ? '超载' : (util > 0.8 ? '接近上限' : '充足');
+    var effAvail = Math.max(0, available - extraWeekly); /* 方案目标容量=可用−摊薄 */
     var adjustments = [];
-    if (state === '超载') {
-      var scale = available > 0 && planned > 0 ? available / planned : 0;
-      adjustments.push({ id: 'reduce', name: '降投入', desc: '各目标按 ' + Math.round(scale * 100) + '% 压缩至合计 ' + available.toFixed(1) + 'h/周', targets: (p.targets || []).map(function (t) { return { id: t.id, name: t.name, from: t.hoursPerWeek, to: Math.round(nonNeg(t.hoursPerWeek) * scale * 10) / 10 }; }) });
+    if (state === '超载' || extraWeekly > 0 && planned + extraWeekly > available) {
+      var scale = planned > 0 ? effAvail / planned : 0;
+      adjustments.push({ id: 'reduce', name: '降投入', desc: '各目标按 ' + Math.round(scale * 100) + '% 压缩至合计 ' + effAvail.toFixed(1) + 'h/周' + (extraWeekly ? '（已预留新任务 ' + extraWeekly.toFixed(1) + 'h/周）' : ''), targets: (p.targets || []).map(function (t) { return { id: t.id, name: t.name, from: t.hoursPerWeek, to: Math.floor(nonNeg(t.hoursPerWeek) * scale * 10) / 10 }; }) });
       var sorted = (p.targets || []).slice().sort(function (a, b) { return (b.priority || 9) - (a.priority || 9); });
       var drop = [], sum = planned;
-      for (var i = 0; i < sorted.length && sum > available; i++) { drop.push(sorted[i]); sum -= nonNeg(sorted[i].hoursPerWeek); }
-      adjustments.push({ id: 'defer', name: '暂缓目标', desc: '暂缓优先级最低的 ' + drop.length + ' 项（' + drop.map(function (d) { return d.name; }).join('、') + '），释放 ' + (planned - sum).toFixed(1) + 'h/周', drop: drop.map(function (d) { return d.id; }) });
+      for (var i = 0; i < sorted.length && sum + extraWeekly > available; i++) { drop.push(sorted[i]); sum -= nonNeg(sorted[i].hoursPerWeek); }
+      adjustments.push({ id: 'defer', name: '暂缓目标', desc: '暂缓优先级最低的 ' + drop.length + ' 项（' + drop.map(function (d) { return d.name; }).join('、') + '），释放 ' + (planned - sum).toFixed(1) + 'h/周' + (extraWeekly ? '，留足新任务容量' : ''), drop: drop.map(function (d) { return d.id; }) });
       var wr = weeksRemaining(p, today) || 1;
-      if (available <= 0) {
-        adjustments.push({ id: 'extend', name: '延长周期（不可用）', desc: '当前可用 0h/周，无法仅靠延长周期解决，请先释放时间或暂缓目标', extraWeeks: 0, weeklyTo: 0, disabled: true });
+      if (effAvail <= 0) {
+        adjustments.push({ id: 'extend', name: '延长周期（不可用）', desc: '当前可用 ' + available.toFixed(1) + 'h/周' + (extraWeekly ? '，扣除新任务摊薄后为 0' : '') + '，无法仅靠延长周期解决，请先释放时间或暂缓目标', extraWeeks: 0, weeklyTo: 0, disabled: true });
       } else {
-        var totalNeed = planned * wr, needWeeks = Math.ceil(totalNeed / available);
-        adjustments.push({ id: 'extend', name: '延长周期（摊薄每周投入）', desc: '总投入 ' + totalNeed.toFixed(0) + 'h 摊到 ' + needWeeks + ' 周（比本学期剩余 ' + wr + ' 周多 ' + Math.max(0, needWeeks - wr) + ' 周），每周投入降至 ' + available.toFixed(1) + 'h', extraWeeks: Math.max(0, needWeeks - wr), weeklyTo: available });
+        var totalNeed = planned * wr, needWeeks = Math.ceil(totalNeed / effAvail);
+        adjustments.push({ id: 'extend', name: '延长周期（摊薄每周投入）', desc: '总投入 ' + totalNeed.toFixed(0) + 'h 摊到 ' + needWeeks + ' 周（比本学期剩余 ' + wr + ' 周多 ' + Math.max(0, needWeeks - wr) + ' 周），每周投入降至 ' + effAvail.toFixed(1) + 'h', extraWeeks: Math.max(0, needWeeks - wr), weeklyTo: effAvail });
       }
     }
-    return { total: total, sleep: sleep, course: course, fixed: fixed, life: life, available: available, planned: planned, util: util, state: state, week: week, adjustments: adjustments, remaining: Math.max(0, available - planned) };
+    return { total: total, sleep: sleep, course: course, fixed: fixed, life: life, available: available, planned: planned, util: util, state: state, week: week, adjustments: adjustments, remaining: Math.max(0, available - planned), extraWeekly: extraWeekly, effAvail: effAvail };
+  }
+
+  /* 方案应用统一入口（预算页与任务页共用） */
+  function applyAdjustment(id, b) {
+    var p = st().profile; if (!p) return;
+    var a = (b.adjustments || []).find(function (x) { return x.id === id; }); if (!a || a.disabled) return;
+    if (id === 'reduce') a.targets.forEach(function (t) { var tg = p.targets.find(function (x) { return x.id === t.id; }); if (tg) tg.hoursPerWeek = t.to; });
+    if (id === 'defer') p.targets = p.targets.filter(function (t) { return a.drop.indexOf(t.id) < 0; });
+    if (id === 'extend') { var sc = b.planned > 0 ? (a.weeklyTo || 0) / b.planned : 0; p.targets.forEach(function (t) { t.hoursPerWeek = Math.floor(nonNeg(t.hoursPerWeek) * sc * 10) / 10; }); p.extendWeeks = a.extraWeeks; }
   }
 
   function nearestDeadline(today) {
     today = today || new Date(); var t0 = today.getTime(), best = null;
+    var todayStr0 = S.todayStr(today);
+    var todayExpired = []; /* 今天过点的死线单列，不消失 */
     function consider(title, dateStr, timeStr, kind) {
       var d = S.parseDate(dateStr); if (!d) return;
       if (timeStr) { var m = toMin(timeStr); if (m != null) d.setHours(Math.floor(m / 60), m % 60); else d.setHours(23, 59); } else d.setHours(23, 59);
-      var diff = d.getTime() - t0; if (diff < 0) return;
+      var diff = d.getTime() - t0;
+      if (diff < 0) { if (dateStr === todayStr0) todayExpired.push({ title: title, date: dateStr, time: timeStr || null, kind: kind }); return; }
       if (!best || diff < best.diff) best = { title: title, date: dateStr, time: timeStr || null, kind: kind, diff: diff, days: Math.floor(diff / 86400000), hours: Math.floor(diff / 3600000) };
     }
     st().events.forEach(function (e) { if (e.date && e.type !== 'course') consider(e.title, e.date, e.time, e.type); });
     st().tasks.forEach(function (t) { if (t.status !== 'done' && t.due) consider(t.title, t.due, null, 'task'); });
     st().rules.forEach(function (r) { if (r.deadline) consider('规则截止：' + r.item, r.deadline, r.deadlineTime || null, 'rule'); });
+    if (best) best.todayExpired = todayExpired;
+    else if (todayExpired.length) best = { none: true, todayExpired: todayExpired }; /* 无未来死线时也返回今日已过期 */
     return best;
   }
 
@@ -232,36 +260,56 @@ UC.engine = (function () {
     return { total: total, parts: parts, weightSum: wsum, weightOff: Math.abs(wsum - 100) > 0.01 };
   }
 
-  /* 考试周：过期排除；排期今天至考试前一天；今天要有任务 */
+  /* 考试周：过期排除；今天考试单独标；排期向考试日摊布（每科日均量优先，不从今天堆满）；欠额给警告 */
   function examPlan(subjects, dailyHours, today) {
     today = today || new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    var excluded = [];
+    var excluded = [], todayExam = [];
     var subs = (subjects || []).map(function (s) {
       var d = S.parseDate(s.date);
-      var invalid = !d; /* 非法日期排除，不静默按7天排 */
+      var invalid = !d;
       var days = d ? Math.ceil((d - today) / 86400000) : 0;
-      return { name: s.name, date: s.date, days: days, mastery: Math.max(1, Math.min(5, +s.mastery || 3)), need: 0, perDay: 0, left: 0, past: d ? days <= 0 : false, invalid: invalid };
+      return { name: s.name, date: s.date, days: days, mastery: Math.max(1, Math.min(5, +s.mastery || 3)), need: 0, perDay: 0, left: 0, past: d ? days < 0 : false, invalid: invalid, isToday: d ? days === 0 : false };
     });
-    subs = subs.filter(function (s) { if (s.invalid || s.past) { excluded.push(s.name + (s.invalid ? '（日期非法）' : '（已过期）')); return false; } return true; });
+    subs = subs.filter(function (s) {
+      if (s.invalid) { excluded.push(s.name + '（日期非法）'); return false; }
+      if (s.past) { excluded.push(s.name + '（已过期）'); return false; }
+      if (s.isToday) { todayExam.push(s.name); return false; } /* 今天考试：不排复习也不标过期 */
+      return true;
+    });
     subs.forEach(function (s) { s.need = (6 - s.mastery) * 4; s.perDay = s.need / s.days; s.left = s.need; });
     subs.sort(function (a, b) { return a.days - b.days || a.mastery - b.mastery; });
-    if (!subs.length) return { days: [], subjects: [], excluded: excluded, horizon: 0 };
-    var horizon = Math.max.apply(null, subs.map(function (s) { return s.days; })); /* 考试当天不排 */
+    if (!subs.length) return { days: [], subjects: [], excluded: excluded, todayExam: todayExam, horizon: 0, warnings: [] };
+    var horizon = Math.max.apply(null, subs.map(function (s) { return s.days; }));
+    var daily = nonNeg(dailyHours, 4);
     var days = [];
     for (var d = 0; d < horizon; d++) {
       var active = subs.filter(function (s) { return s.days > d && s.left > 0.05; });
       if (!active.length) continue;
-      var wsum = active.reduce(function (a, s) { return a + s.perDay; }, 0);
       var date = new Date(today.getTime() + d * 86400000);
-      var blocks = [], hoursLeft = nonNeg(dailyHours, 4);
-      active.sort(function (a, b) { return a.days - b.days || a.mastery - b.mastery; }).forEach(function (s) {
-        var share = Math.min(s.left, hoursLeft * (s.perDay / wsum));
+      var blocks = [], hoursLeft = daily;
+      /* 先按每科日均量分配（向考试日摊布），再补给最近考试科 */
+      active.sort(function (a, b) { return a.days - b.days || a.mastery - b.mastery; });
+      active.forEach(function (s) {
+        var share = Math.min(s.left, Math.max(0.5, Math.round(s.perDay * 2) / 2), hoursLeft);
         share = Math.round(share * 2) / 2;
         if (share > 0) { blocks.push({ subject: s.name, hours: share, examDate: s.date, priority: (6 - s.mastery) * 2 + Math.max(0, 10 - s.days) }); s.left -= share; hoursLeft -= share; }
       });
+      /* 临近考试（≤3天）且当日还有余量则追加 */
+      active.forEach(function (s) {
+        if (hoursLeft <= 0 || s.left <= 0.05 || s.days - d > 3) return;
+        var extra = Math.min(s.left, hoursLeft);
+        extra = Math.round(extra * 2) / 2;
+        if (extra > 0) { var blk = blocks.find(function (b) { return b.subject === s.name; }); if (blk) blk.hours += extra; s.left -= extra; hoursLeft -= extra; }
+      });
       if (blocks.length) days.push({ date: S.todayStr(date), blocks: blocks });
     }
-    return { days: days, subjects: subs.map(function (s) { return { name: s.name, date: s.date, need: s.need, allocated: s.need - s.left, days: s.days }; }), excluded: excluded, horizon: horizon };
+    var warnings = [];
+    var resultSubs = subs.map(function (s) {
+      var allocated = s.need - s.left;
+      if (s.left > 0.05) warnings.push(s.name + ' 还差 ' + s.left.toFixed(1) + 'h 未排入；需每日约 ' + (s.left / Math.max(1, s.days)).toFixed(1) + 'h 或提前开始');
+      return { name: s.name, date: s.date, need: s.need, allocated: allocated, days: s.days };
+    });
+    return { days: days, subjects: resultSubs, excluded: excluded, todayExam: todayExam, horizon: horizon, warnings: warnings };
   }
 
   function decisionScore(criteria, weights, options) {
@@ -299,7 +347,11 @@ UC.engine = (function () {
       if (r.status === 'conflict') push({ title: '确认最新版：' + r.item + '（两版不一致）', kind: 'generated', estHours: 0.5, due: null, prereqs: [], ruleId: r.id, sourceNote: '规则冲突' });
       if (r.status === 'confirmed' && r.deadline && (r.materials || []).length) {
         var dl = S.parseDate(r.deadline);
-        if (dl && dl >= todayStart) push({ title: '准备材料：' + r.item, kind: 'generated', estHours: Math.max(1, Math.round(r.materials.length * 0.75)), due: S.todayStr(new Date(dl.getTime() - 2 * 86400000)), prereqs: [], ruleId: r.id, sourceNote: '本校规则材料清单' });
+        if (dl && dl >= todayStart) {
+          var matDue = new Date(dl.getTime() - 2 * 86400000);
+          if (matDue < todayStart) matDue = todayStart; /* 材料任务 due 不早于今天 */
+          push({ title: '准备材料：' + r.item, kind: 'generated', estHours: Math.max(1, Math.round(r.materials.length * 0.75)), due: S.todayStr(matDue), prereqs: [], ruleId: r.id, sourceNote: '本校规则材料清单' });
+        }
       }
     });
     st().events.forEach(function (ev) {
@@ -307,16 +359,15 @@ UC.engine = (function () {
       if (ev.type === 'exam') push({ title: '复习：' + ev.title, kind: 'generated', estHours: 8, due: S.todayStr(new Date(d.getTime() - 2 * 86400000)), prereqs: [], sourceNote: '考试事件' });
       if ((ev.type === 'application' || ev.type === 'deadline') && ev.prepHours) push({ title: '准备：' + ev.title, kind: 'generated', estHours: ev.prepHours, due: S.todayStr(new Date(d.getTime() - 86400000)), prereqs: [], ruleId: ev.ruleId || null, sourceNote: '材料准备提前量 ' + ev.prepHours + 'h' });
     });
-    /* 容量闸门：现有计划 + 新任务摊到剩余周 */
-    if (b) {
-      var wr = Math.max(1, weeksRemaining(p, today) || 1);
-      var newHours = out.reduce(function (s, t) { return s + nonNeg(t.estHours); }, 0);
-      var weeklyAdd = newHours / wr;
-      if (b.planned + weeklyAdd > b.available + 1e-9) {
-        return { blocked: true, reason: '时间容量不足：现有计划 ' + b.planned.toFixed(1) + 'h/周 + 新任务摊薄 ' + weeklyAdd.toFixed(1) + 'h/周 > 可用 ' + b.available.toFixed(1) + 'h/周', adjustments: b.adjustments, newHours: newHours };
-      }
+    /* 容量闸门：现有计划 + 新任务摊到剩余周；方案含摊薄量 */
+    var wr2 = Math.max(1, weeksRemaining(p, today) || 1);
+    var newHours = out.reduce(function (s, t) { return s + nonNeg(t.estHours); }, 0);
+    var weeklyAdd = newHours / wr2;
+    var b2 = budget(today, weeklyAdd);
+    if (b2 && (b2.planned + weeklyAdd > b2.available + 1e-9)) {
+      return { blocked: true, reason: '时间容量不足：现有计划 ' + b2.planned.toFixed(1) + 'h/周 + 新任务摊薄 ' + weeklyAdd.toFixed(1) + 'h/周 > 可用 ' + b2.available.toFixed(1) + 'h/周', adjustments: b2.adjustments, newHours: newHours, weeklyAdd: weeklyAdd, budget: b2 };
     }
-    return { blocked: false, tasks: out, budget: b };
+    return { blocked: false, tasks: out, budget: b2, weeklyAdd: weeklyAdd };
   }
 
   /* 租房扫描：否定判断（不收取/全额退还等不标风险） */
@@ -375,7 +426,7 @@ UC.engine = (function () {
     toMin: toMin, fmtMin: fmtMin, pm: pm, dayName: dayName, nonNeg: nonNeg,
     currentWeek: currentWeek, weekOfDate: weekOfDate, weeksRemaining: weeksRemaining,
     courseMinutes: courseMinutes, weeklyCourseHours: weeklyCourseHours, freeBlocks: freeBlocks, conflicts: conflicts,
-    budget: budget, nearestDeadline: nearestDeadline, countdownText: countdownText, creditProgress: creditProgress,
+    budget: budget, applyAdjustment: applyAdjustment, nearestDeadline: nearestDeadline, countdownText: countdownText, creditProgress: creditProgress,
     gpaPoint: gpaPoint, weightedGpa: weightedGpa, whatIf: whatIf, comprehensive: comprehensive,
     examPlan: examPlan, decisionScore: decisionScore, generateTasks: generateTasks, rentalScan: rentalScan,
     eligibility: eligibility, opportunityMatch: opportunityMatch, courseActive: courseActive

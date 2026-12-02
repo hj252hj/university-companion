@@ -16,20 +16,36 @@ UC.views.rules = {
       '<div class="panel"><h2>全国底线规则 <span class="count">' + D.nationalRules.length + '</span></h2><p class="muted">以下为国家机关/考试机构现行公开文件，带链接与日期。全国底线≠本校政策，具体以本校文件为准。</p><div id="rule-national"></div></div>';
 
     var ta = root.querySelector('#rule-text');
+    var twoStep = 0;
     root.querySelector('#rule-dirty').onchange = function () {
       var k = this.value; if (!k) return;
+      if (k === 'twoVersions') {
+        var tv = D.dirtyTwoVersions();
+        UC._twoStep = UC._twoStep || 0;
+        ta.value = (UC._twoStep % 2 === 0) ? tv.v1 : tv.v2;
+        U.toast(UC._twoStep % 2 === 0 ? '已载入④第一版（国家励志奖学金）：解析写入应无冲突；写入后再选④得第二版' : '已载入④第二版：解析应标"存在冲突"');
+        UC._twoStep++;
+        this.value = '';
+        return;
+      }
       var f = D.dirtyInputs[k];
-      ta.value = f.text || (f.v1 + '\n\n———（第二版）———\n\n' + f.v2);
+      ta.value = f.text || '';
       U.toast('已载入样例：' + f.label);
+      this.value = ''; /* 重置占位，允许重复选择同一项 */
     };
 
     root.querySelector('#rule-parse').onclick = function () {
+      var btn = this;
+      if (btn.disabled) return; /* 防连点 */
       var text = ta.value.trim();
       if (!text) { U.toast('请先粘贴文本', 'err'); return; }
+      btn.disabled = true; btn.textContent = '解析中…';
+      var restore = function () { btn.disabled = false; btn.textContent = '解析为规则卡'; };
       var prev = root.querySelector('#rule-preview');
       prev.innerHTML = U.banner('info', '解析中…');
       var local = P.parseNotice(text, p);
       var finish = function (rule, warnings, srcLabel) {
+        restore();
         var conflicts = P.detectConflicts(rule, S.state.rules);
         if (conflicts.length) { rule.status = 'conflict'; rule.conflictsWith = conflicts.map(function (c) { return c.ruleId; }); }
         renderPreview(prev, rule, warnings, conflicts, srcLabel, text);
@@ -37,15 +53,17 @@ UC.views.rules = {
       if (UC.model.enabled()) {
         UC.model.call('notice', text, UC.model.sanitize(p)).then(function (res) {
           if (res.fallback) { finish(local.rule, local.warnings, '本地解析（' + res.reason + '）'); return; }
-          var ctx = { text: text, dates: P.findDates(text).map(function (d) { return d.date; }) };
+          var ctx = { text: text, dates: P.findDates(text).map(function (d) { return d.date; }), deadlineDates: local.rule.datesFound || [] };
           var errs = P.validateRuleJSON(res.data, ctx);
           if (errs.length) { finish(local.rule, local.warnings.concat([{ type: 'model-invalid', text: '模型JSON校验失败：' + errs.join('；') + '，已回退本地解析' }]), '本地解析（模型输出未通过校验）'); return; }
           /* 模型不无条件覆盖：仅合并通过校验的字段；状态由本地状态机赋值 */
           var m = Object.assign({}, local.rule);
           ['item', 'audience', 'conditions', 'materials', 'excerpt', 'confidence'].forEach(function (k) { if (res.data[k] !== undefined) m[k] = res.data[k]; });
           if (res.data.deadline !== undefined) { m.deadline = res.data.deadline; m.deadlineText = res.data.deadline ? (res.data.deadline + (local.rule.deadlineTime ? ' ' + local.rule.deadlineTime : '')) : '未提供'; }
-          m.status = local.rule.status;
-          m.confirmQuestions = local.rule.confirmQuestions; m.crossCollege = local.rule.crossCollege; m.datesFound = local.rule.datesFound;
+          /* 合并后按最终字段重算状态与确认问题，不许"已确认+截止未提供" */
+          if (m.status === 'confirmed' && (!(m.conditions || []).length || !m.deadline || m.audience === '未明确')) m.status = 'pending';
+          if (m.status === 'pending' && m.deadline && (m.conditions || []).length && m.audience !== '未明确' && !local.rule.crossCollege && local.rule.status !== 'conflict') m.status = 'confirmed';
+          m.confirmQuestions = P.buildQuestions(m.item, m.confirmWith, m.deadline, m.audience);
           finish(m, local.warnings, '模型解析（' + (res.source === 'cache' ? '命中缓存' : '百炼 ' + S.state.settings.model) + '）+ 程序校验' + (res.truncated ? '；输入超6000字已截断，仅解析前段' : ''));
         });
       } else finish(local.rule, local.warnings, '本地解析（未启用模型）');
@@ -105,8 +123,12 @@ UC.views.rules = {
     function ruleCard(r, isNational) {
       var div = document.createElement('div'); div.className = 'rule-card st-' + U.esc(r.status);
       var dl = r.deadline ? r.deadline : '未提供';
+      var expired = r.deadline && S.parseDate(r.deadline) && S.parseDate(r.deadline) < new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+      var notForMe = p && /研究生|硕士|博士/.test(r.audience || '') && (p.grade >= 1 && p.grade <= 4); /* 本科档案遇研究生规则标不适用 */
       div.innerHTML = '<div class="rule-head"><h3>' + U.esc(r.item) + '</h3>' + U.seal(r.status) + '</div>' +
-        '<div class="rule-meta"><span>适用 <b>' + U.esc(r.audience || '未明确') + '</b></span><span>截止 <b>' + U.esc(dl) + '</b></span><span>置信 <b>' + U.esc(r.confidence || '—') + '</b></span><span>向谁确认 <b>' + U.esc(r.confirmWith || '—') + '</b></span></div>' +
+        '<div class="rule-meta"><span>适用 <b>' + U.esc(r.audience || '未明确') + '</b></span><span>截止 <b>' + U.esc(dl) + '</b>' + (expired ? ' <span class="tag" style="color:var(--seal)">已过期</span>' : '') + '</span><span>置信 <b>' + U.esc(r.confidence || '—') + '</b></span><span>向谁确认 <b>' + U.esc(r.confirmWith || '—') + '</b></span></div>' +
+        (notForMe ? U.banner('warn', '适用对象为研究生/硕士/博士，与本科档案不符，<b>不适用</b>。') : '') +
+        (r.note ? '<p class="muted">' + U.esc(r.note) + '</p>' : '') +
         '<div class="taglist">' + (r.conditions || []).map(function (c) { return '<span class="tag">' + U.esc(c) + '</span>'; }).join('') + (r.materials || []).map(function (m) { return '<span class="tag">材料·' + U.esc(m) + '</span>'; }).join('') + '</div>' +
         (r.materialExcerpt ? '<div class="excerpt">' + U.esc(r.materialExcerpt) + '</div>' : '') +
         '<div class="btn-row"><button class="btn btn-sm btn-ghost" data-ex>原文依据</button>' + U.sourceBtn(r.sourceId) +
@@ -125,16 +147,15 @@ UC.views.rules = {
         var related = (r.conflictsWith || []).map(S.getRule).filter(Boolean);
         var body = '<p class="muted">选择现行有效版本，另一版本将标记为待确认（已被取代）。</p>' +
           '<div class="btn-row"><button class="btn btn-ink" id="rs-this">以本条为准（' + U.esc(r.deadline || '未提供') + '）</button>' +
-          related.map(function (o) { return '<button class="btn" id="rs-' + o.id + '">以「' + U.esc(o.item) + '」为准（' + U.esc(o.deadline || '未提供') + '）</button>'; }).join('') + '</div>';
+          related.map(function (o) { return '<button class="btn" data-rsid="' + U.esc(o.id) + '">以「' + U.esc(o.item) + '」为准（' + U.esc(o.deadline || '未提供') + '）</button>'; }).join('') + '</div>';
         var m = U.modal({ title: '确认最新版', body: body });
         m.el.querySelector('#rs-this').onclick = function () { resolve(r, related); m.close(); };
-        related.forEach(function (o) { m.el.querySelector('#rs-' + o.id).onclick = function () { resolve(o, [r].concat(related.filter(function (x) { return x.id !== o.id; }))); m.close(); }; });
+        related.forEach(function (o) { m.el.querySelector('[data-rsid="' + o.id.replace(/"/g, '') + '"]').onclick = function () { resolve(o, [r].concat(related.filter(function (x) { return x.id !== o.id; }))); m.close(); }; });
         function resolve(keep, others) {
-          S.mutate(function (st) {
+          S.commit(function (st) {
             keep.status = keep.deadline ? 'confirmed' : 'pending'; keep.conflictsWith = [];
             others.forEach(function (o) { o.status = 'pending'; o.note = '已被「' + keep.item + '」取代，待确认'; o.conflictsWith = []; });
-          });
-          U.toast('已标记现行版本：' + keep.item, 'ok'); UC.views.rules.render(root); U.bindSource(root);
+          }, '已标记现行版本：' + keep.item); UC.views.rules.render(root); U.bindSource(root);
         }
       };
       return div;

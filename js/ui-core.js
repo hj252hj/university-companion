@@ -80,9 +80,12 @@ UC.ui = (function () {
       title: '个人大学档案', body: body, actions: [{ label: '取消', cls: 'btn-ghost' }, {
         label: '保存档案', cls: 'btn-ink', onClick: function (ov) {
           var g = function (id) { var e = ov.querySelector('#pf-' + id); return e ? e.value.trim() : ''; };
+          if (g('semesterStart') && !S.parseDate(g('semesterStart'))) { toast('学期开始日期非法或不存在（YYYY-MM-DD）', 'err'); return; }
+          var wk = +g('semesterWeeks'); if (!Number.isInteger(wk) || wk < 1 || wk > 30) { toast('学期周数须 1–30 整数', 'err'); return; }
+          var gr = +g('grade'); if (!Number.isInteger(gr) || gr < 1 || gr > 4) { toast('年级须整数 1–4', 'err'); return; }
           var np = Object.assign({}, S.state.profile || {}, {
-            school: g('school'), college: g('college'), grade: +g('grade') || 3, major: g('major'), goal: g('goal'),
-            semesterStart: g('semesterStart'), semesterWeeks: +g('semesterWeeks') || 18,
+            school: g('school'), college: g('college'), grade: gr, major: g('major'), goal: g('goal'),
+            semesterStart: g('semesterStart'), semesterWeeks: wk,
             sleepHours: (g('sleepHours') === '' || isNaN(+g('sleepHours'))) ? 7 : Math.max(0, +g('sleepHours')),
             lifeHours: g('lifeHours') === '' ? 21 : Math.max(0, +g('lifeHours'))
           });

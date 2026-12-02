@@ -25,32 +25,35 @@ UC.views.budget = {
         '<tr><td>目标计划合计</td><td class="n">' + b.planned.toFixed(1) + '</td><td>' + (p.targets || []).length + ' 个目标</td></tr>' +
         '<tr><td>剩余可分配</td><td class="n">' + b.remaining.toFixed(1) + '</td><td>可用 − 已计划</td></tr></table>' +
         '<div class="budget-bar ' + barCls + '"><i style="width:' + Math.min(100, b.util * 100) + '%"></i></div>' +
-        '<div style="display:flex;align-items:center;gap:12px"><span class="seal ' + sealCls + (over ? ' stamp-in' : '') + '">' + U.esc(b.state) + '</span><span class="muted">利用率 ' + Math.round(Math.min(b.util, 999) * 100) + '%（≤80% 充足，80–100% 接近上限，&gt;100% 超载）</span></div></div>' +
+        '<div style="display:flex;align-items:center;gap:12px"><span class="seal ' + sealCls + (over ? ' stamp-in' : '') + '">' + U.esc(b.state) + '</span><span class="muted">' + utilText(b) + '（≤80% 充足，80–100% 接近上限，&gt;100% 超载）</span></div></div>' +
         (over ? '<div class="panel"><h2>三个调整方案（选一即可恢复生成）</h2><div class="cols-3" id="adj">' + b.adjustments.map(function (a) {
           var inner = '<div class="panel" style="margin:0"><h2>' + U.esc(a.name) + '</h2><p class="muted">' + U.esc(a.desc) + '</p>';
           if (a.id === 'reduce') inner += '<table class="ledger-table">' + a.targets.map(function (t) { return '<tr><td>' + U.esc(t.name) + '</td><td class="n">' + U.esc(t.from) + '→' + U.esc(t.to) + 'h</td></tr>'; }).join('') + '</table>';
           if (a.id === 'defer') inner += '<div class="taglist">' + a.drop.map(function (d) { var tg = (p.targets || []).find(function (x) { return x.id === d; }); return '<span class="tag">暂缓·' + U.esc(tg ? tg.name : d) + '</span>'; }).join('') + '</div>';
-          inner += '<div class="btn-row"><button class="btn btn-ink btn-sm" data-adj="' + U.esc(a.id) + '">采用此方案</button></div></div>';
+          inner += '<div class="btn-row"><button class="btn btn-ink btn-sm" data-adj="' + U.esc(a.id) + '"' + (a.disabled ? ' disabled' : '') + '>' + (a.disabled ? '不可用' : '采用此方案') + '</button></div></div>';
           return inner;
         }).join('') + '</div></div>' : '');
       root.querySelector('#bd-computed').innerHTML = html;
       root.querySelectorAll('[data-adj]').forEach(function (btn) {
         btn.onclick = function () {
-          var id = btn.getAttribute('data-adj'), a = E.budget().adjustments.find(function (x) { return x.id === id; });
-          if (!a) return;
-          if (S.mutate(function (st) {
-            if (id === 'reduce') a.targets.forEach(function (t) { var tg = st.profile.targets.find(function (x) { return x.id === t.id; }); if (tg) tg.hoursPerWeek = t.to; });
-            if (id === 'defer') st.profile.targets = st.profile.targets.filter(function (t) { return a.drop.indexOf(t.id) < 0; });
-            if (id === 'extend') { var sc = b.planned > 0 ? b.available / b.planned : 0; st.profile.targets.forEach(function (t) { t.hoursPerWeek = Math.round(E.nonNeg(t.hoursPerWeek) * sc * 10) / 10; }); st.profile.extendWeeks = a.extraWeeks; }
-          })) U.toast('已采用「' + a.name + '」，预算重算', 'ok'); UC.views.budget.render(root);
+          var id = btn.getAttribute('data-adj'), bb = E.budget();
+          var a = bb.adjustments.find(function (x) { return x.id === id; });
+          if (!a || a.disabled) return;
+          S.commit(function () { E.applyAdjustment(id, bb); }, '已采用「' + a.name + '」，预算重算');
+          UC.views.budget.render(root);
         };
       });
     }
     function row(n, v, d) { return '<tr><td>' + n + '</td><td class="n">' + (typeof v === 'number' ? v.toFixed(1) : v) + '</td><td class="muted">' + d + '</td></tr>'; }
+    function utilText(b) {
+      if (b.available <= 0) return '利用率 —（可用为 0）';
+      var pct = b.util * 100;
+      return '利用率 ' + (pct > 1000 ? '&gt;1000%' : Math.round(pct) + '%');
+    }
 
     var tg = root.querySelector('#targets');
     tg.innerHTML = (p.targets || []).map(function (t) {
-      return '<div class="decision-weight"><span>' + U.esc(t.name) + ' <span class="muted">P' + U.esc(t.priority || 3) + '</span></span><input type="range" min="0" max="50" step="0.5" value="' + U.esc(t.hoursPerWeek) + '" data-tg="' + U.esc(t.id) + '"><span class="n" data-tgv="' + U.esc(t.id) + '">' + U.esc(t.hoursPerWeek) + 'h</span></div>';
+      return '<div class="decision-weight"><span>' + U.esc(t.name) + ' <span class="muted">P' + U.esc(t.priority || 3) + '</span></span><input type="range" min="0" max="168" step="0.5" value="' + U.esc(t.hoursPerWeek) + '" data-tg="' + U.esc(t.id) + '"><span class="n" data-tgv="' + U.esc(t.id) + '">' + U.esc(t.hoursPerWeek) + 'h</span></div>';
     }).join('') || U.empty('暂无目标。');
     tg.querySelectorAll('[data-tg]').forEach(function (r) {
       r.oninput = function () {

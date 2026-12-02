@@ -7,7 +7,7 @@ UC.parse = (function () {
   function parseTimetable(text) {
     var lines = (text || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
     var items = [], errors = [], unparsed = [], maxP = (S.state.settings.periodMap || D.periodMapDefault).length;
-    var maxW = (S.state.profile && S.state.profile.semesterWeeks) || 20;
+    var maxW = Math.min(30, (S.state.profile && S.state.profile.semesterWeeks) || 20); /* 与模型校验 w2≤30 统一 */
     lines.forEach(function (line) {
       if (/^[┌├└│┬┼┴─\s?？周课]+$/.test(line)) { unparsed.push({ line: line, reason: '表格框线/表头，无法识别' }); return; }
       var dm = /周([一二三四五六日天1-7])|星期([一二三四五六日天1-7])/.exec(line);
@@ -89,11 +89,24 @@ UC.parse = (function () {
 
     /* 截止只取自"截止/报送/逾期"句；无截止句不拿任意日期当截止 */
     var dlSentences = sentences.filter(function (s) { return /截止|前报送|前提交|逾期|之前/.test(s); });
-    var dlDates = [], dlTime = null;
+    var dlDates = [], dlTime = null, rangeNote = null;
     dlSentences.forEach(function (s) {
+      /* 起止区间"X月X日至Y月Y日 / X日至Y日"：取结束日为截止候选，不直接判冲突 */
+      var rangeRe = /(?:(\d{1,2})\s*月\s*(\d{1,2})\s*日)?\s*[至到—–-]\s*(?:(\d{1,2})\s*月)?\s*(\d{1,2})\s*日/.exec(s);
+      var hasRange = /[至到—–-]/.test(s) && /日/.test(s) && rangeRe && /月|日/.test(s);
+      if (hasRange) {
+        var datesInRange = findDates(s);
+        if (datesInRange.length >= 2) {
+          var endD = datesInRange[datesInRange.length - 1].date;
+          if (dlDates.indexOf(endD) < 0) dlDates.push(endD);
+          rangeNote = '检测到起止区间，按结束日 ' + endD + ' 作为截止，请确认';
+          return;
+        }
+      }
       findDates(s).forEach(function (d) { if (dlDates.indexOf(d.date) < 0) dlDates.push(d.date); });
       if (!dlTime) dlTime = extractTime(s);
     });
+    if (rangeNote) warnings.push({ type: 'date-range', text: rangeNote });
     var uniq = dlDates.filter(function (v, i, a) { return a.indexOf(v) === i; });
     var deadline = null, deadlineText = '未提供';
     if (uniq.length === 1) { deadline = uniq[0]; deadlineText = deadline + (dlTime ? ' ' + dlTime : ''); }
@@ -163,8 +176,20 @@ UC.parse = (function () {
     if (['high', 'medium', 'low'].indexOf(o.confidence) < 0) errs.push('confidence 非法');
     if (['confirmed', 'national', 'pending', 'conflict'].indexOf(o.status) < 0) errs.push('status 非法');
     if (typeof o.excerpt !== 'string') errs.push('缺 excerpt');
-    if (ctx && typeof o.excerpt === 'string' && normText(o.excerpt) && normText(ctx.text).indexOf(normText(o.excerpt)) < 0) errs.push('excerpt 不是粘贴原文的子串');
-    if (ctx && o.deadline && (ctx.dates || []).indexOf(o.deadline) < 0) errs.push('deadline 不在原文日期集合中');
+    if (ctx && typeof o.excerpt === 'string') {
+      if (normText(o.excerpt).length < 8) errs.push('excerpt 过短（<8 字）');
+      else if (normText(ctx.text).indexOf(normText(o.excerpt)) < 0) errs.push('excerpt 不是粘贴原文的子串');
+    }
+    /* deadline 须取自截止句日期集而非全文任意日期 */
+    var dlSet = ctx && ctx.deadlineDates ? ctx.deadlineDates : (ctx ? ctx.dates : []);
+    if (ctx && o.deadline && (dlSet || []).indexOf(o.deadline) < 0) errs.push('deadline 不在截止句日期集合中');
+    if (ctx && o.deadline && o.excerpt && !ctx.allowExcerptNoDeadline) {
+      var dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(o.deadline);
+      var cn = dm ? (+dm[1]) + '年' + (+dm[2]) + '月' + (+dm[3]) + '日' : o.deadline;
+      if (normText(o.excerpt).indexOf(normText(o.deadline)) < 0 && normText(o.excerpt).indexOf(normText(cn)) < 0) errs.push('excerpt 未含截止日期串');
+    }
+    /* confirmed 须条件非空+人群明确+deadline 非空 */
+    if (o.status === 'confirmed' && (!(o.conditions || []).length || !o.audience || o.audience === '未明确' || !o.deadline)) errs.push('confirmed 须条件非空+人群明确+deadline 非空');
     return errs;
   }
   function validateTimetableJSON(arr) {
