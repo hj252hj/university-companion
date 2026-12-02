@@ -39,6 +39,9 @@ UC.ui = (function () {
   var SEAL = { confirmed: ['已确认', 'seal-confirmed'], national: ['全国通用', 'seal-national'], pending: ['待确认', 'seal-pending'], conflict: ['存在冲突', 'seal-conflict'] };
   function seal(status, big) { var s = SEAL[status] || SEAL.pending; return '<span class="seal ' + s[1] + (big ? ' seal-big stamp-in' : '') + '">' + s[0] + '</span>'; }
 
+  /* 仅允许 http/https 协议，防 javascript:/data: 注入 */
+  function safeUrl(u) { return (typeof u === 'string' && /^https?:\/\//i.test(u)) ? u : null; }
+  function linkHtml(u, label) { var s = safeUrl(u); return s ? '<a href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(label || s) + '</a>' : '未提供（或协议不允许）'; }
   function sourceBtn(id) { return id ? '<button class="btn btn-sm btn-ghost" data-source="' + esc(id) + '">依据文件</button>' : '<span class="muted">来源未提供</span>'; }
   function bindSource(root) { root.querySelectorAll('[data-source]').forEach(function (b) { b.onclick = function () { sourceModal(b.getAttribute('data-source')); }; }); }
   function sourceModal(id) {
@@ -48,7 +51,7 @@ UC.ui = (function () {
     var body = '<div class="rule-meta"><span>分级 <b>' + esc(gradeName) + '</b></span><span>类型 <b>' + esc(s.kind) + '</b></span></div>' +
       '<div class="field"><label>标题</label><div>' + esc(s.title) + '</div></div>' +
       '<div class="field"><label>发布机构</label><div>' + esc(s.org || '未提供') + '</div></div>' +
-      '<div class="field"><label>原始链接</label><div>' + (s.url ? '<a href="' + esc(s.url) + '" target="_blank" rel="noopener">' + esc(s.url) + '</a>' : '未提供（用户粘贴/演示数据）') + '</div></div>' +
+      '<div class="field"><label>原始链接</label><div>' + (safeUrl(s.url) ? linkHtml(s.url) : '未提供（用户粘贴/演示数据）') + '</div></div>' +
       '<div class="rule-meta"><span>发布日期 <b>' + esc(s.date || '未提供') + '</b></span>' + (s.effective ? '<span>施行 <b>' + esc(s.effective) + '</b></span>' : '') + '<span>最后核验 <b>' + esc(s.lastVerified || '未核验') + '</b></span></div>' +
       (s.excerpt ? '<div class="excerpt">' + esc(s.excerpt) + '</div>' : '') +
       (s.note ? '<p class="muted">' + esc(s.note) + '</p>' : '');
@@ -73,7 +76,8 @@ UC.ui = (function () {
           var np = Object.assign({}, S.state.profile || {}, {
             school: g('school'), college: g('college'), grade: +g('grade') || 3, major: g('major'), goal: g('goal'),
             semesterStart: g('semesterStart'), semesterWeeks: +g('semesterWeeks') || 18,
-            sleepHours: +g('sleepHours') || 7, lifeHours: g('lifeHours') === '' ? 21 : +g('lifeHours')
+            sleepHours: (g('sleepHours') === '' || isNaN(+g('sleepHours'))) ? 7 : Math.max(0, +g('sleepHours')),
+            lifeHours: g('lifeHours') === '' ? 21 : Math.max(0, +g('lifeHours'))
           });
           np.targets = np.targets || []; np.fixedTasks = np.fixedTasks || [];
           np.creditsRequired = np.creditsRequired || {}; np.creditsEarned = np.creditsEarned || {}; np.gpaCourses = np.gpaCourses || [];
@@ -127,9 +131,10 @@ UC.ui = (function () {
     var root = document.getElementById('view-' + name);
     UC.views[name].render(root);
     bindSource(root);
+    if (UC.app && UC.app.setCurrent) UC.app.setCurrent(name);
     if (history.replaceState) history.replaceState(null, '', '#' + name);
     document.getElementById('main').scrollTop = 0;
   }
 
-  return { esc: esc, head: head, banner: banner, empty: empty, toast: toast, modal: modal, confirmModal: confirmModal, seal: seal, sourceBtn: sourceBtn, bindSource: bindSource, sourceModal: sourceModal, profileModal: profileModal, renderProfileStrip: renderProfileStrip, renderRail: renderRail, switchView: switchView };
+  return { esc: esc, head: head, banner: banner, empty: empty, toast: toast, modal: modal, confirmModal: confirmModal, seal: seal, safeUrl: safeUrl, linkHtml: linkHtml, sourceBtn: sourceBtn, bindSource: bindSource, sourceModal: sourceModal, profileModal: profileModal, renderProfileStrip: renderProfileStrip, renderRail: renderRail, switchView: switchView };
 })();

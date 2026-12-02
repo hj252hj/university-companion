@@ -37,7 +37,7 @@ UC.views.calc = {
     /* GPA */
     function renderCourses() {
       root.querySelector('#gp-courses').innerHTML = p.gpaCourses.map(function (c, i) {
-        return '<div class="gpa-course"><span>' + U.esc(c.name) + ' <span class="muted">' + c.credit + '学分</span></span><span class="val" data-gpv="' + i + '">' + c.score + '</span><input type="range" min="0" max="100" value="' + c.score + '" data-gps="' + i + '"><button class="btn btn-sm btn-ghost" data-gcd="' + i + '">删</button></div>';
+        return '<div class="gpa-course"><span>' + U.esc(c.name) + ' <span class="muted">' + U.esc(c.credit) + '学分</span></span><span class="val" data-gpv="' + i + '">' + U.esc(c.score) + '</span><input type="range" min="0" max="100" value="' + U.esc(c.score) + '" data-gps="' + i + '"><button class="btn btn-sm btn-ghost" data-gcd="' + i + '">删</button></div>';
       }).join('') || U.empty('暂无课程。');
       root.querySelectorAll('[data-gps]').forEach(function (r) {
         r.oninput = function () { var i = +r.getAttribute('data-gps'); p.gpaCourses[i].score = +r.value; root.querySelector('[data-gpv="' + i + '"]').textContent = r.value; S.save(); updateGpa(); };
@@ -52,15 +52,28 @@ UC.views.calc = {
       root.querySelector('#gp-result').textContent = wi.gpa.toFixed(3);
       root.querySelector('#gp-lines').innerHTML = '距奖学金线 ' + sch + '：差 <b>' + Math.max(0, sch - wi.gpa).toFixed(3) + '</b><br>距保研线 ' + by + '：差 <b>' + Math.max(0, by - wi.gpa).toFixed(3) + '</b>';
       root.querySelector('#gp-rank').innerHTML = wi.rows.length ? '<table class="ledger-table"><tr><th>课程</th><th class="n">学分</th><th class="n">当前绩点</th><th class="n">+5分拉动</th><th class="n">独力达奖学金线需</th></tr>' +
-        wi.rows.map(function (r) { return '<tr><td>' + U.esc(r.name) + '</td><td class="n">' + r.credit + '</td><td class="n">' + r.point.toFixed(2) + '</td><td class="n">+' + r.delta5.toFixed(4) + '</td><td class="n">' + (r.aloneTarget == null ? (wi.gap > 0 ? '不可达(&gt;100)' : '已达标') : r.aloneTarget + '分') + '</td></tr>'; }).join('') + '</table>' : U.empty('添加课程后计算。');
+        wi.rows.map(function (r) { return '<tr><td>' + U.esc(r.name) + '</td><td class="n">' + U.esc(r.credit) + '</td><td class="n">' + r.point.toFixed(2) + '</td><td class="n">+' + r.delta5.toFixed(4) + '（至' + U.esc(r.reach) + '分）</td><td class="n">' + (r.credit <= 0 ? '—（0学分）' : (r.aloneTarget == null ? (wi.gap > 0 ? '不可达(&gt;100)' : '已达标') : U.esc(r.aloneTarget) + '分')) + '</td></tr>'; }).join('') + '</table>' : U.empty('添加课程后计算。');
     }
     renderCourses(); updateGpa();
     root.querySelector('#gp-scale').onchange = function () { S.mutate(function () { p.gpaScale = scale = root.querySelector('#gp-scale').value; }); updateGpa(); };
     root.querySelector('#gp-sch').onchange = function () { S.mutate(function () { p.scholarshipLine = +root.querySelector('#gp-sch').value; }); updateGpa(); };
     root.querySelector('#gp-by').onchange = function () { S.mutate(function () { p.baoyanLine = +root.querySelector('#gp-by').value; }); updateGpa(); };
-    root.querySelector('#gc-add').onclick = function () { var n = root.querySelector('#gc-name').value.trim(); if (!n) return; S.mutate(function () { p.gpaCourses.push({ name: n, credit: +root.querySelector('#gc-credit').value || 0, score: +root.querySelector('#gc-score').value || 0 }); }); renderCourses(); updateGpa(); };
+    root.querySelector('#gc-add').onclick = function () {
+      var n = root.querySelector('#gc-name').value.trim(); if (!n) { U.toast('缺课程名', 'err'); return; }
+      var cr = +root.querySelector('#gc-credit').value, sc = +root.querySelector('#gc-score').value;
+      if (!(cr >= 0 && cr <= 30)) { U.toast('学分须 0–30', 'err'); return; }
+      if (!(sc >= 0 && sc <= 100)) { U.toast('分数须 0–100', 'err'); return; }
+      S.mutate(function () { p.gpaCourses.push({ name: n, credit: cr, score: sc }); }); renderCourses(); updateGpa();
+    };
     root.querySelector('#gp-basis').onclick = function () {
-      U.modal({ title: '绩点算法依据', body: '<p>内置三套<b>公开常见算法</b>，非任何学校官方固定公式：</p>' + Object.keys(D.gpaScales).map(function (k) { return '<div class="formula">' + D.gpaScales[k].name + '：' + D.gpaScales[k].formula + '<br><span class="muted">' + D.gpaScales[k].note + '</span></div>'; }).join('') + '<p class="muted">本校实际算法以教务处公布文件为准。综测不内置任何学校固定公式，只在粘贴本校细则后按其权重计算。所有数字由本地代码算出。</p>' });
+      var userSources = S.state.sources.filter(function (s) { return s.kind === 'school'; });
+      U.modal({
+        title: '绩点算法依据', body: '<p>内置三套<b>公开常见算法</b>，非任何学校官方固定公式：</p>' + Object.keys(D.gpaScales).map(function (k) { return '<div class="formula">' + D.gpaScales[k].name + '：' + D.gpaScales[k].formula + '<br><span class="muted">' + D.gpaScales[k].note + '</span></div>'; }).join('') +
+          '<p><b>你的培养方案/本校依据</b>（学分要求与算法口径以这些用户提供的文件为准）：</p>' +
+          (userSources.length ? userSources.map(function (s) { return '<div class="checkline">' + U.esc(s.title) + ' ' + U.sourceBtn(s.id) + '</div>'; }).join('') : '<p class="muted">尚未粘贴本校培养方案。去「校规识别器」粘贴后此处回链。</p>') +
+          '<p class="muted">综测不内置任何学校固定公式，只在粘贴本校细则后按其权重计算。所有数字由本地代码算出。</p>'
+      });
+      U.bindSource(document.getElementById('modal-root'));
     };
 
     /* 综测 */
@@ -78,7 +91,7 @@ UC.views.calc = {
         };
       } else {
         var comp = E.comprehensive(p);
-        zh.innerHTML = U.banner('ok', '已按你粘贴的本校细则计算（权重合计 ' + comp.weightSum + '%）。') +
+        zh.innerHTML = (comp.weightOff ? U.banner('warn', '<b>权重合计 ' + comp.weightSum + '% ≠ 100%</b>，已按归一化（wt/合计）计算，请核对细则原文。') : U.banner('ok', '已按你粘贴的本校细则计算（权重合计 ' + comp.weightSum + '%）。')) +
           '<table class="ledger-table"><tr><th>项目</th><th class="n">权重%</th><th class="n">得分</th><th class="n">加权贡献</th></tr>' +
           comp.parts.map(function (pt) { return '<tr><td>' + U.esc(pt.name) + '</td><td class="n">' + pt.weight + '</td><td class="n"><input type="number" style="width:70px" data-zhs="' + U.esc(pt.name) + '" value="' + ((p.comprehensive.scores || {})[pt.name] || 0) + '"></td><td class="n">' + pt.contrib.toFixed(2) + '</td></tr>'; }).join('') +
           '<tr><td><b>综测总分</b></td><td colspan="2"></td><td class="n"><b>' + comp.total.toFixed(2) + '</b></td></tr></table>' +

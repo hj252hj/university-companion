@@ -1,50 +1,61 @@
-/* 大学陪伴 · 自测套件：5 组脏输入 + 引擎确定性 + 持久化。浏览器(tests.html)与 node(tests/run-tests.js)共用。 */
+/* 大学陪伴 · 自测套件：5 组脏输入 + 引擎确定性 + 持久化 + 致命项回归。
+   隔离：运行前快照所有 uc_* 存储键，运行后恢复，tests.html 打开不清空真实数据。 */
 window.UC = window.UC || {};
 UC.tests = (function () {
-  function run() {
+  function snapshot() {
+    var s = {};
+    try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('uc_') === 0) s[k] = localStorage.getItem(k); } } catch (e) {}
+    return s;
+  }
+  function restore(s) {
+    try {
+      var del = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('uc_') === 0) del.push(k); }
+      del.forEach(function (k) { localStorage.removeItem(k); });
+      Object.keys(s).forEach(function (k) { localStorage.setItem(k, s[k]); });
+    } catch (e) {}
+  }
+
+  function _run() {
     var S = UC.store, E = UC.engine, P = UC.parse, D = UC.data, R = [];
     function t(name, fn) { try { var d = fn(); R.push({ name: name, pass: d === true || (d && d.pass), detail: (d && d.detail) || (d === true ? 'ok' : String(d)) }); } catch (e) { R.push({ name: name, pass: false, detail: '异常 ' + e.message }); } }
     S.load(); S.loadDemo();
     var p = S.state.profile;
 
-    /* 脏输入①缺日期 */
     t('脏输入① 缺日期→未提供+待确认+3问', function () {
       var r = P.parseNotice(D.dirtyInputs.missingDate.text, p);
       return { pass: r.rule.deadline === null && r.rule.deadlineText === '未提供' && r.rule.status === 'pending' && r.rule.confirmQuestions.length === 3 && r.warnings.some(function (w) { return w.type === 'missing-date'; }), detail: 'deadline=' + r.rule.deadline + ' status=' + r.rule.status };
     });
-    /* ②日期冲突 */
     t('脏输入② 文本内日期冲突→存在冲突', function () {
       var r = P.parseNotice(D.dirtyInputs.dateConflict.text, p);
       return { pass: r.rule.status === 'conflict' && r.warnings.some(function (w) { return w.type === 'date-conflict'; }) && r.rule.datesFound.length > 1, detail: 'dates=' + r.rule.datesFound.join('/') };
     });
-    /* ③跨学院 */
     t('脏输入③ 跨学院适用→标记不适用', function () {
       var r = P.parseNotice(D.dirtyInputs.crossCollege.text, p);
       return { pass: r.rule.crossCollege === true && r.warnings.some(function (w) { return w.type === 'cross-college'; }), detail: 'audience=' + r.rule.audience };
     });
-    /* ④两版通知 */
     t('脏输入④ 同一事项两版→检出冲突', function () {
       var r1 = P.parseNotice(D.dirtyInputs.twoVersions.v1, p).rule; r1.id = 'v1';
       var r2 = P.parseNotice(D.dirtyInputs.twoVersions.v2, p).rule; r2.id = 'v2';
       var c = P.detectConflicts(r2, [r1]);
       return { pass: c.length >= 1 && c[0].diff.some(function (d) { return /截止/.test(d); }), detail: JSON.stringify(c[0] && c[0].diff) };
     });
-    /* ⑤乱表格 */
     t('脏输入⑤ 无法识别表格→拒绝写入+引导手动', function () {
       var r = P.parseTimetable(D.dirtyInputs.badTable.text);
       return { pass: r.ok === false && (r.errors.length + r.unparsed.length) > 0 && r.items.length === 0, detail: 'errors=' + r.errors.length + ' unparsed=' + r.unparsed.length };
     });
 
-    /* 引擎 */
     t('时间预算：超载三态+三方案', function () { var b = E.budget(); return { pass: b.state === '超载' && b.adjustments.length === 3 && b.available > 0, detail: 'avail=' + b.available.toFixed(1) + ' planned=' + b.planned.toFixed(1) + ' ' + b.state }; });
-    t('超载时拒绝生成任务', function () { var g = E.generateTasks(); return { pass: g.blocked === true && g.adjustments.length === 3, detail: g.reason }; });
-    t('学分缺口合计=28', function () { var c = E.creditProgress(p); return { pass: c.totalGap === 28 && c.totalRequired === 136, detail: 'gap=' + c.totalGap }; });
-    t('GPA三算法边界值', function () {
+    t('超载时拒绝生成任务（容量闸门含新任务）', function () { var g = E.generateTasks(); return { pass: g.blocked === true && g.adjustments.length === 3, detail: g.reason }; });
+    t('学分缺口=各类别缺口之和', function () { var c = E.creditProgress(p); var sum = c.rows.reduce(function (s, r) { return s + r.gap; }, 0); return { pass: c.totalGap === sum && c.totalGap === 28, detail: 'gap=' + c.totalGap }; });
+    t('GPA三算法边界+clamp', function () {
       var ok = E.gpaPoint(90, 'standard4') === 4 && E.gpaPoint(60, 'standard4') === 1 && E.gpaPoint(59, 'standard4') === 0 &&
-        Math.abs(E.gpaPoint(100, 'pku4') - 4) < 1e-9 && Math.abs(E.gpaPoint(60, 'pku4') - 1) < 1e-9 && E.gpaPoint(100, 'five') === 5;
-      return { pass: ok, detail: 'std90=' + E.gpaPoint(90, 'standard4') + ' pku60=' + E.gpaPoint(60, 'pku4') };
+        Math.abs(E.gpaPoint(100, 'pku4') - 4) < 1e-9 && Math.abs(E.gpaPoint(60, 'pku4') - 1) < 1e-9 && E.gpaPoint(100, 'five') === 5 &&
+        E.gpaPoint(150, 'pku4') === 4 && E.gpaPoint(150, 'five') === 5;
+      return { pass: ok, detail: 'clamp150 pku=' + E.gpaPoint(150, 'pku4') + ' five=' + E.gpaPoint(150, 'five') };
     });
     t('加权绩点>0且what-if排序', function () { var w = E.whatIf(p.gpaCourses, 'standard4', 3.5); return { pass: w.gpa > 0 && w.rows.length === 6 && w.rows[0].delta5 >= w.rows[5].delta5, detail: 'gpa=' + w.gpa.toFixed(3) }; });
+    t('0学分课程 aloneTarget=null（不造假达标分）', function () { var w = E.whatIf([{ name: '零学分', credit: 0, score: 70 }], 'standard4', 3.5); return { pass: w.rows[0].aloneTarget === null, detail: String(w.rows[0].aloneTarget) }; });
     t('课表冲突检测（构造重叠）', function () {
       S.mutate(function (st) { st.events.push({ id: 'cfA', type: 'course', title: 'A', day: 6, p1: 1, p2: 2, w1: 1, w2: 16 }); st.events.push({ id: 'cfB', type: 'course', title: 'B', day: 6, p1: 2, p2: 3, w1: 1, w2: 16 }); });
       var c = E.conflicts(E.currentWeek(p)); var hit = c.some(function (x) { return (x.a === 'A' && x.b === 'B') || (x.a === 'B' && x.b === 'A'); });
@@ -61,7 +72,93 @@ UC.tests = (function () {
     t('国家规则均带A级来源链接日期', function () { return { pass: D.nationalRules.every(function (r) { var s = D.nationalSources.find(function (x) { return x.id === r.sourceId; }); return s && s.grade === 'A' && s.url && s.date; }), detail: 'n=' + D.nationalRules.length }; });
     t('持久化写入读回一致', function () { var r = S.persistenceCheck(); return { pass: r.ok && r.mainStored, detail: r.error || 'ok' }; });
     t('清空后重建为空档案', function () { S.clearAll(); var empty = S.state.profile === null && S.state.tasks.length === 0; S.loadDemo(); return { pass: empty, detail: 'cleared=' + empty }; });
+
+    /* ===== 致命项回归 ===== */
+    t('回归·parseDate 回读校验拒绝滚动日期', function () { return { pass: S.parseDate('2026-02-30') === null && S.parseDate('2026-13-01') === null && S.parseDate('2026-02-28') !== null, detail: '02-30=' + S.parseDate('2026-02-30') }; });
+    t('回归·findDates 拒绝非法月/日', function () { var d = P.findDates('截止13月40日和2月30日'); return { pass: d.length === 0, detail: 'n=' + d.length }; });
+    t('回归·conflicts 按事件周次比对（不报假冲突）', function () {
+      S.mutate(function (st) {
+        st.events.push({ id: 'rgC', type: 'course', title: '旧周课程', day: 1, p1: 1, p2: 2, w1: 1, w2: 10 });
+        st.events.push({ id: 'rgE', type: 'exam', title: '本周考试', date: S.todayStr(), time: '08:00', durationMin: 120 });
+      });
+      var c = E.conflicts(E.currentWeek(p));
+      var falseHit = c.some(function (x) { return x.ids && x.ids.indexOf('rgC') >= 0 && x.ids.indexOf('rgE') >= 0; });
+      S.mutate(function (st) { st.events = st.events.filter(function (e) { return e.id !== 'rgC' && e.id !== 'rgE'; }); });
+      return { pass: !falseHit, detail: 'falseHit=' + falseHit };
+    });
+    t('回归·事件×事件冲突检测', function () {
+      S.mutate(function (st) { st.events.push({ id: 'rgE1', type: 'exam', title: 'E1', date: S.todayStr(), time: '09:00', durationMin: 120 }); st.events.push({ id: 'rgE2', type: 'deadline', title: 'E2', date: S.todayStr(), time: '10:00', durationMin: 60 }); });
+      var c = E.conflicts(E.currentWeek(p)); var hit = c.some(function (x) { return x.kind === 'event-event'; });
+      S.mutate(function (st) { st.events = st.events.filter(function (e) { return e.id !== 'rgE1' && e.id !== 'rgE2'; }); });
+      return { pass: hit, detail: 'event-event=' + hit };
+    });
+    t('回归·validateRuleJSON excerpt子串+deadline日期集', function () {
+      var ctx = { text: '截止2026年12月10日。条件排名前10%。', dates: ['2026-12-10'] };
+      var bad = P.validateRuleJSON({ item: 'x', audience: '全体', conditions: [], materials: [], deadline: '2026-12-11', excerpt: '编造的原文', confidence: 'high', status: 'confirmed' }, ctx);
+      var good = P.validateRuleJSON({ item: 'x', audience: '全体', conditions: [], materials: [], deadline: '2026-12-10', excerpt: '截止2026年12月10日', confidence: 'high', status: 'confirmed' }, ctx);
+      return { pass: bad.length >= 2 && good.length === 0, detail: 'bad=' + bad.length + ' good=' + good.length };
+    });
+    t('回归·normItem 剥离年份前缀匹配', function () { return { pass: P.normItem('关于2026年校级一等奖学金评审的通知') === P.normItem('校级一等奖学金评审'), detail: P.normItem('关于2026年校级一等奖学金评审的通知') }; });
+    t('回归·无截止句不拿任意日期当截止', function () { var r = P.parseNotice('本通知自2026年12月1日起施行。请遵照执行。', p); return { pass: r.rule.deadline === null && r.rule.status === 'pending', detail: 'deadline=' + r.rule.deadline }; });
+    t('回归·ics 跨午夜拆分+UTC DTSTAMP+折行+UID哈希', function () {
+      var ics = UC.ics.build([{ date: '2026-12-02', start: '23:00', durationMin: 120, title: '跨午夜复习' }]);
+      var n = (ics.match(/BEGIN:VEVENT/g) || []).length;
+      var lines = ics.split('\r\n'); var maxLen = Math.max.apply(null, lines.map(function (l) { return new TextEncoder().encode(l).length; }));
+      var uid1 = (ics.match(/UID:(.+)/) || [])[1];
+      var ics2 = UC.ics.build([{ date: '2026-12-02', start: '23:00', durationMin: 120, title: '跨午夜复习' }]);
+      var uid2 = (ics2.match(/UID:(.+)/) || [])[1];
+      return { pass: n === 2 && /DTSTAMP:\d{8}T\d{6}Z/.test(ics) && maxLen <= 75 && uid1 === uid2, detail: 'events=' + n + ' maxBytes=' + maxLen };
+    });
+    t('回归·ics 小时补前导零', function () { var ics = UC.ics.build([{ date: '2026-12-02', start: '09:00', durationMin: 60, title: '早' }]); return { pass: ics.indexOf('DTSTART:20261202T090000') >= 0, detail: 'ok' }; });
+    t('回归·综测 contrib 归一化', function () {
+      S.mutate(function (st) { st.profile.comprehensive = { pasted: true, weights: { 智育: 70, 德育: 30 }, scores: { 智育: 80, 德育: 90 } }; });
+      var c = E.comprehensive(S.state.profile);
+      var expect = 0.7 * 80 + 0.3 * 90;
+      S.mutate(function (st) { st.profile.comprehensive = { pasted: false, weights: null, scores: null }; });
+      return { pass: Math.abs(c.total - expect) < 1e-9 && Math.abs(c.parts[0].contrib - 56) < 1e-9, detail: 'total=' + c.total };
+    });
+    t('回归·预算 sleep=0 按0算+可用0有限值', function () {
+      var old = S.state.profile.sleepHours;
+      S.mutate(function (st) { st.profile.sleepHours = 0; });
+      var b0 = E.budget(); var sleep0 = b0.sleep === 0;
+      S.mutate(function (st) { st.profile.sleepHours = 24; st.profile.lifeHours = 168; });
+      var b1 = E.budget(); var finite = isFinite(b1.util) && b1.available === 0;
+      S.mutate(function (st) { st.profile.sleepHours = old; st.profile.lifeHours = 21; });
+      return { pass: sleep0 && finite, detail: 'sleep0=' + sleep0 + ' util=' + b1.util };
+    });
+    t('回归·课程重叠合并求和', function () {
+      S.mutate(function (st) { st.events.push({ id: 'mgA', type: 'course', title: 'MA', day: 6, p1: 1, p2: 2, w1: 1, w2: 16 }); st.events.push({ id: 'mgB', type: 'course', title: 'MB', day: 6, p1: 1, p2: 2, w1: 1, w2: 16 }); });
+      var h = E.weeklyCourseHours(E.currentWeek(p));
+      var one = E.courseMinutes({ p1: 1, p2: 2 }, E.pm()) / 60;
+      S.mutate(function (st) { st.events = st.events.filter(function (e) { return e.id !== 'mgA' && e.id !== 'mgB'; }); });
+      var base = E.weeklyCourseHours(E.currentWeek(p));
+      /* 两门完全相同的课合并后只增一门时长（不重复计） */
+      return { pass: Math.abs((h - base) - one) < 1e-9, detail: 'added=' + (h - base).toFixed(3) + ' one=' + one.toFixed(3) };
+    });
+    t('回归·租房否定判断不标风险', function () { var h = E.rentalScan('押金全额退还，不收取任何押金。'); return { pass: h.length === 0, detail: 'hits=' + h.length }; });
+    t('回归·雷达超载不显示可容纳', function () { var b = E.budget(); var m = E.opportunityMatch(D.opportunities[0], p, b); return { pass: b.state !== '超载' || m.reasons.some(function (r) { return /超载/.test(r); }), detail: m.reasons.join('|') }; });
+    t('回归·import schema 拒绝 javascript: url 与非法时间/负数学分', function () {
+      var bad = { version: 1, events: [{ id: 'e1', type: 'exam', title: 'x', date: '2026-12-02', time: '9:99' }], tasks: [], rules: [], sources: [{ id: 's1', kind: 'school', grade: 'B', url: 'javascript:alert(1)' }], profile: { gpaCourses: [{ name: 'c', credit: -1, score: 50 }] } };
+      var errs = S.validateImport(bad);
+      return { pass: errs.length >= 3, detail: errs.slice(0, 3).join(';') };
+    });
+    t('回归·考试计划含今天且排除过期', function () {
+      var plan = E.examPlan([{ name: '过期', date: S.todayStr(new Date(Date.now() - 86400000)), mastery: 2 }, { name: '未来', date: S.todayStr(new Date(Date.now() + 3 * 86400000)), mastery: 2 }], 4);
+      return { pass: plan.excluded.indexOf('过期') >= 0 && plan.days.length > 0 && plan.days[0].date === S.todayStr(), detail: 'excluded=' + plan.excluded.join(',') + ' first=' + (plan.days[0] && plan.days[0].date) };
+    });
+    t('回归·freeBlocks 空节次表不抛错', function () {
+      var old = S.state.settings.periodMap;
+      S.mutate(function (st) { st.settings.periodMap = []; });
+      var fb = E.freeBlocks(1, 1, 90);
+      S.mutate(function (st) { st.settings.periodMap = old; });
+      return { pass: Array.isArray(fb) && fb.length === 0, detail: 'len=' + fb.length };
+    });
     return R;
+  }
+
+  function run() {
+    var snap = snapshot();
+    try { return _run(); } finally { restore(snap); }
   }
   return { run: run };
 })();

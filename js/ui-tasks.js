@@ -18,7 +18,7 @@ UC.views.tasks = {
       if (!res.tasks.length) { prev.innerHTML = U.banner('ok', '没有新任务可生成（清单已齐）。'); return; }
       prev.innerHTML = U.banner('ok', '可生成 ' + res.tasks.length + ' 项（已去重）。勾选后加入：') +
         '<table class="ledger-table"><tr><th></th><th>任务</th><th>类</th><th class="n">预计h</th><th>截止</th><th>来源</th></tr>' +
-        res.tasks.map(function (t, i) { return '<tr><td><input type="checkbox" checked data-geni="' + i + '"></td><td>' + U.esc(t.title) + '</td><td>' + { must: '必做', suggest: '建议', generated: '生成' }[t.kind] + '</td><td class="n">' + t.estHours + '</td><td class="n">' + (t.due || '未提供') + '</td><td class="muted">' + U.esc(t.sourceNote || (t.ruleId ? '绑定规则' : '—')) + '</td></tr>'; }).join('') +
+        res.tasks.map(function (t, i) { return '<tr><td><input type="checkbox" checked data-geni="' + i + '"></td><td>' + U.esc(t.title) + '</td><td>' + U.esc({ must: '必做', suggest: '建议', generated: '生成' }[t.kind] || t.kind) + '</td><td class="n">' + U.esc(t.estHours) + '</td><td class="n">' + U.esc(t.due || '未提供') + '</td><td class="muted">' + U.esc(t.sourceNote || (t.ruleId ? '绑定规则' : '—')) + '</td></tr>'; }).join('') +
         '</table><div class="btn-row"><button class="btn btn-ink" id="tk-addsel">加入选中</button></div>';
       prev.querySelector('#tk-addsel').onclick = function () {
         var sel = []; prev.querySelectorAll('[data-geni]').forEach(function (c) { if (c.checked) sel.push(res.tasks[+c.getAttribute('data-geni')]); });
@@ -41,13 +41,12 @@ UC.views.tasks = {
       if (!list.length) { el.innerHTML = U.empty('该筛选下暂无任务。点上方"生成清单"。'); return; }
       el.innerHTML = list.map(function (t) {
         var r = t.ruleId ? S.getRule(t.ruleId) : null;
-        return '<div class="task kind-' + t.kind + (t.status === 'done' ? ' done' : '') + '"><div style="flex:1"><div class="task-title">' + U.esc(t.title) + '</div>' +
-          '<div class="task-meta"><span>' + { must: '必做', suggest: '建议', generated: '生成' }[t.kind] + '</span><span>截止 ' + (t.due || '未提供') + '</span><span>预计 ' + t.estHours + 'h</span><span>状态 ' + { todo: '待办', done: '完成', deferred: '延期' }[t.status] + '</span>' +
-          (t.prereqs && t.prereqs.length ? '<span>前置 ' + t.prereqs.length + ' 项</span>' : '') +
+        return '<div class="task kind-' + U.esc(t.kind) + (t.status === 'done' ? ' done' : '') + '"><div style="flex:1"><div class="task-title">' + U.esc(t.title) + '</div>' +
+          '<div class="task-meta"><span>' + U.esc({ must: '必做', suggest: '建议', generated: '生成' }[t.kind] || t.kind) + '</span><span>截止 ' + U.esc(t.due || '未提供') + '</span><span>预计 ' + U.esc(t.estHours) + 'h</span><span>状态 ' + U.esc({ todo: '待办', done: '完成', deferred: '延期' }[t.status] || t.status) + '</span>' +
           (r ? '<button class="btn btn-sm btn-ghost" data-source="' + U.esc(r.sourceId) + '" style="padding:0 6px">规则依据</button>' : '') +
           (t.sourceNote ? '<span class="muted">' + U.esc(t.sourceNote) + '</span>' : '') + '</div></div>' +
-          '<div class="task-actions">' + (t.status !== 'done' ? '<button class="btn btn-sm" data-done="' + t.id + '">完成</button>' : '') +
-          '<button class="btn btn-sm btn-ghost" data-defer="' + t.id + '">延期</button><button class="btn btn-sm btn-ghost" data-edit="' + t.id + '">调整</button><button class="btn btn-sm btn-ghost" data-del="' + t.id + '">删</button></div></div>';
+          '<div class="task-actions">' + (t.status !== 'done' ? '<button class="btn btn-sm" data-done="' + U.esc(t.id) + '">完成</button>' : '') +
+          '<button class="btn btn-sm btn-ghost" data-defer="' + U.esc(t.id) + '">延期</button><button class="btn btn-sm btn-ghost" data-edit="' + U.esc(t.id) + '">调整</button><button class="btn btn-sm btn-ghost" data-del="' + U.esc(t.id) + '">删</button></div></div>';
       }).join('');
       U.bindSource(el);
       el.querySelectorAll('[data-done]').forEach(function (b) { b.onclick = function () { S.mutate(function (st) { var t = st.tasks.find(function (x) { return x.id === b.getAttribute('data-done'); }); t.status = 'done'; t.completedAt = S.todayStr(); }); U.toast('已完成', 'ok'); renderList(); }; });

@@ -4,7 +4,6 @@ UC.parse = (function () {
   var S = UC.store, D = UC.data;
   var DAYMAP = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 7, '天': 7, '1': 1, '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7 };
 
-  /* 课表文本 → 结构化 */
   function parseTimetable(text) {
     var lines = (text || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
     var items = [], errors = [], unparsed = [], maxP = (S.state.settings.periodMap || D.periodMapDefault).length;
@@ -37,23 +36,35 @@ UC.parse = (function () {
     return { items: items, errors: errors, unparsed: unparsed, ok: items.length > 0 && errors.length === 0 };
   }
 
+  /* 只接受合法日期（月≤12、日≤当月天数），非法拒绝 */
   function findDates(text) {
     var out = [], re = /(?:(\d{4})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, m;
     var yearCtx = /(\d{4})\s*年/.exec(text);
     var baseYear = yearCtx ? +yearCtx[1] : (S.state.profile && S.state.profile.semesterStart ? +S.state.profile.semesterStart.slice(0, 4) : new Date().getFullYear());
     while ((m = re.exec(text))) {
       var y = m[1] ? +m[1] : baseYear;
-      var ds = y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+      var mo = +m[2], dd = +m[3];
+      if (mo < 1 || mo > 12 || dd < 1 || dd > S.daysInMonth(y, mo)) continue;
+      var ds = y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + dd).slice(-2);
       if (S.parseDate(ds)) out.push({ date: ds, inferredYear: !m[1], index: m.index });
     }
     return out;
   }
 
+  /* 归一化事项名：剥离年份前缀与"关于…的通知"套话 */
   function normItem(s) {
-    return (s || '').replace(/关于|的补充通知|补充通知|的通知|的规定|的办法|的公告|的细则|演示|（[^）]*）|\([^)]*\)|\s/g, '').replace(/的$/, '').slice(0, 24);
+    return (s || '')
+      .replace(/\d{4}\s*年/g, '')
+      .replace(/关于|的补充通知|补充通知|的通知|的规定|的办法|的公告|的细则|演示|（[^）]*）|\([^)]*\)|\s/g, '')
+      .replace(/的$/, '').slice(0, 24);
   }
 
-  /* 通知/手册/培养方案文本 → 规则候选 */
+  function extractTime(sen) {
+    var m = /([01]?\d|2[0-3])\s*[:：点]\s*([0-5]\d)/.exec(sen);
+    if (m) return ('0' + m[1]).slice(-2) + ':' + m[2];
+    return null;
+  }
+
   function parseNotice(text, profile) {
     text = (text || '').trim();
     var warnings = [], lines = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
@@ -68,24 +79,27 @@ UC.parse = (function () {
       var gm = /(全体[^\n。，]{0,12}|[^\n。，]{0,10}学院[^\n。，]{0,10}本科生|大一|大二|大三|大四|研究生|全日制本科生)/.exec(text);
       if (gm) audience = gm[1].trim();
     }
-    var conditions = [], materials = [];
+    var conditions = [], materials = [], materialExcerpt = '';
     sentences.forEach(function (sen) {
       if (/排名|前\d+%|无不及格|无挂科|无处分|四级|CET4|425|绩点|GPA|方可|须符合|申报条件|评选条件/.test(sen) && sen.length < 90) conditions.push(sen);
+      if (/提交|报送|提供|携带|材料|申请表|成绩单|证书|证明/.test(sen) && !materialExcerpt) materialExcerpt = sen;
     });
     var matRe = /(申请表|成绩单|获奖证书[^，。、\s]*|证书复印件|证明材料|证明|评议记录|立项申请书|导师意见|复印件|照片|体检表|认定申请表|公示材料)/g, mm;
     while ((mm = matRe.exec(text))) if (materials.indexOf(mm[1]) < 0) materials.push(mm[1]);
 
-    var dates = findDates(text);
-    var deadline = null, deadlineText = '未提供';
+    /* 截止只取自"截止/报送/逾期"句；无截止句不拿任意日期当截止 */
     var dlSentences = sentences.filter(function (s) { return /截止|前报送|前提交|逾期|之前/.test(s); });
-    var dlDates = [];
-    dlSentences.forEach(function (s) { findDates(s).forEach(function (d) { if (dlDates.indexOf(d.date) < 0) dlDates.push(d.date); }); });
-    if (!dlDates.length && dates.length) dlDates = dates.map(function (d) { return d.date; });
+    var dlDates = [], dlTime = null;
+    dlSentences.forEach(function (s) {
+      findDates(s).forEach(function (d) { if (dlDates.indexOf(d.date) < 0) dlDates.push(d.date); });
+      if (!dlTime) dlTime = extractTime(s);
+    });
     var uniq = dlDates.filter(function (v, i, a) { return a.indexOf(v) === i; });
-    if (uniq.length === 1) { deadline = uniq[0]; deadlineText = deadline; }
-    else if (uniq.length > 1) { warnings.push({ type: 'date-conflict', text: '文本内出现多个不一致日期：' + uniq.join(' / ') + '，需确认最新版' }); deadlineText = uniq.join(' / '); }
+    var deadline = null, deadlineText = '未提供';
+    if (uniq.length === 1) { deadline = uniq[0]; deadlineText = deadline + (dlTime ? ' ' + dlTime : ''); }
+    else if (uniq.length > 1) { warnings.push({ type: 'date-conflict', text: '截止句内出现多个不一致日期：' + uniq.join(' / ') + '，需确认最新版' }); deadlineText = uniq.join(' / '); }
     else warnings.push({ type: 'missing-date', text: '未识别到截止时间，显示"未提供"，不自动补猜' });
-    if (dates.some(function (d) { return d.inferredYear; }) && deadline) warnings.push({ type: 'year-inferred', text: '年份按当前学期推断，请向发文部门确认' });
+    if (deadline && findDates(text).some(function (d) { return d.inferredYear && d.date === deadline; })) warnings.push({ type: 'year-inferred', text: '年份按当前学期推断，请向发文部门确认' });
 
     var crossCollege = false;
     if (profile && profile.college && /学院/.test(audience) && audience.indexOf(profile.college) < 0) {
@@ -97,12 +111,12 @@ UC.parse = (function () {
     var status = 'pending';
     if (uniq.length > 1) status = 'conflict';
     else if (crossCollege) status = 'pending';
-    else if (deadline && conditions.length) status = 'confirmed';
+    else if (deadline && conditions.length && audience !== '未明确') status = 'confirmed'; /* confirmed 要求人群明确 */
 
     var excerpt = (dlSentences[0] || conditions[0] || sentences[0] || text).slice(0, 220);
     var rule = {
-      item: item, audience: audience, conditions: conditions.slice(0, 6), materials: materials,
-      deadline: deadline, deadlineText: deadlineText, excerpt: excerpt, confidence: confidence,
+      item: item, audience: audience, conditions: conditions.slice(0, 6), materials: materials, materialExcerpt: materialExcerpt,
+      deadline: deadline, deadlineTime: dlTime, deadlineText: deadlineText, excerpt: excerpt, confidence: confidence,
       status: status, confirmWith: confirmWith, crossCollege: crossCollege, datesFound: uniq,
       confirmQuestions: buildQuestions(item, confirmWith, deadline, audience)
     };
@@ -117,7 +131,6 @@ UC.parse = (function () {
     ];
   }
 
-  /* 与已有规则比对：同事项不同版本 → 冲突 */
   function detectConflicts(newRule, existing) {
     var key = normItem(newRule.item), out = [];
     (existing || []).forEach(function (r) {
@@ -130,7 +143,6 @@ UC.parse = (function () {
     return out;
   }
 
-  /* 综测细则权重抽取（只在用户粘贴本校细则后计算） */
   function parseComprehensive(text) {
     var weights = {}, re = /([一-龥A-Za-z]{2,8})\s*[：:占（(]*\s*(\d{1,3})\s*%/g, m;
     while ((m = re.exec(text || ''))) { var k = m[1].replace(/[占（(：:]/g, ''); weights[k] = +m[2]; }
@@ -138,8 +150,9 @@ UC.parse = (function () {
     return { weights: keys.length ? weights : null, ok: keys.length >= 2, raw: text };
   }
 
-  /* 模型输出 JSON 的程序校验 */
-  function validateRuleJSON(o) {
+  function normText(s) { return (s || '').replace(/\s+/g, ''); }
+  /* 模型输出校验：excerpt 必须是粘贴原文规范化子串；deadline 必须在原文日期集合中 */
+  function validateRuleJSON(o, ctx) {
     var errs = [];
     if (!o || typeof o !== 'object') return ['不是对象'];
     if (typeof o.item !== 'string' || !o.item) errs.push('缺 item');
@@ -150,6 +163,8 @@ UC.parse = (function () {
     if (['high', 'medium', 'low'].indexOf(o.confidence) < 0) errs.push('confidence 非法');
     if (['confirmed', 'national', 'pending', 'conflict'].indexOf(o.status) < 0) errs.push('status 非法');
     if (typeof o.excerpt !== 'string') errs.push('缺 excerpt');
+    if (ctx && typeof o.excerpt === 'string' && normText(o.excerpt) && normText(ctx.text).indexOf(normText(o.excerpt)) < 0) errs.push('excerpt 不是粘贴原文的子串');
+    if (ctx && o.deadline && (ctx.dates || []).indexOf(o.deadline) < 0) errs.push('deadline 不在原文日期集合中');
     return errs;
   }
   function validateTimetableJSON(arr) {
@@ -164,5 +179,5 @@ UC.parse = (function () {
     return errs;
   }
 
-  return { parseTimetable: parseTimetable, parseNotice: parseNotice, detectConflicts: detectConflicts, parseComprehensive: parseComprehensive, validateRuleJSON: validateRuleJSON, validateTimetableJSON: validateTimetableJSON, findDates: findDates, normItem: normItem, buildQuestions: buildQuestions };
+  return { parseTimetable: parseTimetable, parseNotice: parseNotice, detectConflicts: detectConflicts, parseComprehensive: parseComprehensive, validateRuleJSON: validateRuleJSON, validateTimetableJSON: validateTimetableJSON, findDates: findDates, normItem: normItem, buildQuestions: buildQuestions, normText: normText };
 })();

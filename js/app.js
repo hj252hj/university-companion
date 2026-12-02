@@ -11,6 +11,7 @@ UC.app = (function () {
   }
 
   function go(name) { current = name; U.switchView(name); }
+  function setCurrent(name) { current = name; }
 
   function chatAnswer(q) {
     q = (q || '').trim(); var p = S.state.profile;
@@ -50,6 +51,6 @@ UC.app = (function () {
     window.addEventListener('hashchange', function () { var h = location.hash.replace('#', ''); if (UC.views[h] && h !== current) go(h); });
   }
 
-  return { boot: boot, refresh: refresh, go: go, chatAnswer: chatAnswer, get current() { return current; } };
+  return { boot: boot, refresh: refresh, go: go, setCurrent: setCurrent, chatAnswer: chatAnswer, get current() { return current; } };
 })();
 document.addEventListener('DOMContentLoaded', UC.app.boot);
