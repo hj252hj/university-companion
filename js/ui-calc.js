@@ -27,8 +27,20 @@ UC.views.calc = {
       root.querySelector('#cr-table').innerHTML = '<table class="ledger-table"><tr><th>类别</th><th class="n">要求</th><th class="n">已修</th><th class="n">缺口</th><th>灯</th><th></th></tr>' +
         cp.rows.map(function (r) { return '<tr><td>' + U.esc(r.cat) + '</td><td class="n"><input type="number" style="width:64px" data-crreq="' + U.esc(r.cat) + '" value="' + r.required + '"></td><td class="n"><input type="number" style="width:64px" data-crearn="' + U.esc(r.cat) + '" value="' + r.earned + '"></td><td class="n">' + r.gap + '</td><td><span class="light light-' + r.light + '"></span>' + { red: '红', yellow: '黄', green: '绿' }[r.light] + '</td><td><button class="btn btn-sm btn-ghost" data-crdel="' + U.esc(r.cat) + '">删</button></td></tr>'; }).join('') +
         '<tr><td><b>合计</b></td><td class="n"><b>' + cp.totalRequired + '</b></td><td class="n"><b>' + cp.totalEarned + '</b></td><td class="n"><b>' + cp.totalGap + '</b></td><td colspan="2"></td></tr></table>';
-      root.querySelectorAll('[data-crreq]').forEach(function (i) { i.onchange = function () { S.mutate(function () { p.creditsRequired[i.getAttribute('data-crreq')] = +i.value || 0; }); renderCredits(); }; });
-      root.querySelectorAll('[data-crearn]').forEach(function (i) { i.onchange = function () { S.mutate(function () { p.creditsEarned[i.getAttribute('data-crearn')] = +i.value || 0; }); renderCredits(); }; });
+      root.querySelectorAll('[data-crreq]').forEach(function (i) {
+        i.onchange = function () {
+          var key = i.getAttribute('data-crreq'), old = p.creditsRequired[key];
+          if (!(+i.value >= 0)) { i.value = old; U.toast('要求学分不能为负数，已恢复原值', 'err'); return; }
+          S.mutate(function () { p.creditsRequired[key] = +i.value; }); renderCredits();
+        };
+      });
+      root.querySelectorAll('[data-crearn]').forEach(function (i) {
+        i.onchange = function () {
+          var key = i.getAttribute('data-crearn'), old = p.creditsEarned[key];
+          if (!(+i.value >= 0)) { i.value = old; U.toast('已修学分不能为负数，已恢复原值', 'err'); return; }
+          S.mutate(function () { p.creditsEarned[key] = +i.value; }); renderCredits();
+        };
+      });
       root.querySelectorAll('[data-crdel]').forEach(function (b) { b.onclick = function () { var c = b.getAttribute('data-crdel'); S.mutate(function () { delete p.creditsRequired[c]; delete p.creditsEarned[c]; }); renderCredits(); }; });
     }
     /* 学分依据：指向用户自己的培养方案来源；无来源时禁用并说明 */
@@ -40,7 +52,12 @@ UC.views.calc = {
       return '<button class="btn btn-sm btn-ghost" disabled title="尚未粘贴本校培养方案，请先去校规识别器粘贴">依据文件（未提供）</button>';
     }
     renderCredits();
-    root.querySelector('#cr-add').onclick = function () { var c = root.querySelector('#cr-cat').value.trim(); if (!c) return; S.mutate(function () { p.creditsRequired[c] = +root.querySelector('#cr-req').value || 0; p.creditsEarned[c] = +root.querySelector('#cr-earn').value || 0; }); renderCredits(); };
+    root.querySelector('#cr-add').onclick = function () {
+      var c = root.querySelector('#cr-cat').value.trim(); if (!c) return;
+      var req = +root.querySelector('#cr-req').value, earn = +root.querySelector('#cr-earn').value;
+      if (!(req >= 0) || !(earn >= 0)) { U.toast('学分不能为负数，未添加', 'err'); return; }
+      S.mutate(function () { p.creditsRequired[c] = req; p.creditsEarned[c] = earn; }); renderCredits();
+    };
 
     /* GPA */
     function renderCourses() {

@@ -339,6 +339,12 @@ UC.tests = (function () {
       S.clearAll(); S.loadDemo();
       return { pass: ok, detail: (res.error || '无提示').slice(0, 60) };
     });
+    /* ===== 终审专项：负学分与手动档案 ===== */
+    t('回归·creditProgress 对负要求/已修按0归一（UI已拦截，引擎不产负缺口）', function () {
+      var c = E.creditProgress({ creditsRequired: { '通识必修': -3, '专业核心': 26 }, creditsEarned: { '通识必修': 34, '专业核心': -2 } });
+      var ok = c.rows.every(function (r) { return r.required >= 0 && r.earned >= 0 && r.gap >= 0; });
+      return { pass: ok, detail: JSON.stringify(c.rows.map(function (r) { return [r.cat, r.required, r.earned, r.gap]; })) };
+    });
     return R;
   }
 
